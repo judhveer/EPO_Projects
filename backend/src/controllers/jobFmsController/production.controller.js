@@ -1532,6 +1532,17 @@ export const overrideDeliveryAssignment = async (req, res) => {
           },
             { transaction: t }
           );
+
+
+          // Stage history: the coordinator whose override closed the last delivery
+          await advanceStage({
+            job_no,
+            new_stage: finalStatus,
+            performed_by_id: req.user?.id || null,
+            remarks: `(Coordinator override → ${isAlreadySettled ? "Completed" : "Delivered"}) All delivery assignments closed`,
+            transaction: t,
+          });
+
           await db.ActivityLog.create(
             {
               job_no,
