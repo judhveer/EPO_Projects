@@ -167,8 +167,8 @@ export async function assignDesignerToJob({
     job.assigned_designer = designer.username;
     await job.save({ transaction: t });
 
-    // advanceStage swallows its own errors, so check the result explicitly.
-    const stageResult = await advanceStage({
+    // advanceStage throws on failure, so the catch below rolls back the assignment.
+    await advanceStage({
       job_no: jobNo,
       new_stage: "assigned_to_designer",
       performed_by_id: assignedById,
@@ -178,9 +178,6 @@ export async function assignDesignerToJob({
           : "(Process Coordinator -> Designer) Job assigned to designer",
       transaction: t,
     });
-    if (!stageResult?.success) {
-      throw new Error(`Stage tracking failed: ${stageResult?.error || "unknown error"}`);
-    }
 
     await ActivityLog.create(
       {

@@ -3,6 +3,7 @@ import { uploadChallanToDrive, uploadMaterialPhotoToDrive, } from "../../utils/j
 import { sendMailForFMS } from "../../email/sendMail.js";
 import path from "path";
 import { sendPushToDepartment } from "../../utils/pushNotification.js";
+import { advanceStage } from "../../utils/jobFms/stageTracking.js";
 
 /**
  * GET /api/public/delivery/:token
@@ -220,6 +221,15 @@ export const confirmDeliveryByToken = async (req, res) => {
             },
             { transaction: t },
           );
+
+          // Stage history: the delivery person whose link confirmed the last delivery
+          await advanceStage({
+            job_no: assignment.job_no,
+            new_stage: finalStatus,
+            performed_by_id: assignment.worker_id,
+            remarks: `(Delivery person confirmed → ${isAlreadySettled ? "Completed" : "Delivered"}) All delivery confirmations received`,
+            transaction: t,
+          });
 
           await db.ActivityLog.create(
             {
