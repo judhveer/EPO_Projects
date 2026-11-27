@@ -10,6 +10,7 @@
 
 import { Op } from 'sequelize';
 import db from "../../models/index.js";
+import { advanceStage } from "../../utils/jobFms/stageTracking.js";
 
 const ACCOUNTS_DEPARTMENTS = ["Accounts", "CRM"];
 
@@ -249,6 +250,17 @@ export const updateBillInfo = async (req, res) => {
 
         await job.update(updateData, { transaction: t });
 
+        // Stage history: a delivered job marked Complimentary moves to completed
+        if (updateData.status === "completed") {
+            await advanceStage({
+                job_no,
+                new_stage: "completed",
+                performed_by_id: req.user?.id || null,
+                remarks: "(Marked Complimentary → Completed) Job was already delivered",
+                transaction: t,
+            });
+        }
+
         await db.ActivityLog.create(
             {
                 job_no,
@@ -357,6 +369,17 @@ export const updatePaymentStatus = async (req, res) => {
         }
 
         await job.update(updateData, { transaction: t });
+
+        // Stage history: a delivered job marked Paid moves to completed
+        if (autoCompleted) {
+            await advanceStage({
+                job_no,
+                new_stage: "completed",
+                performed_by_id: req.user?.id || null,
+                remarks: "(Payment marked Paid → Completed) Job was already delivered",
+                transaction: t,
+            });
+        }
 
         await db.ActivityLog.create(
             {
