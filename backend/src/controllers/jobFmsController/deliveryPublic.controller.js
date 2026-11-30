@@ -163,7 +163,36 @@ export const confirmDeliveryByToken = async (req, res) => {
     // DB transaction
     const t = await db.sequelize.transaction();
     try {
-      await assignment.update(
+      // Lock order (same as markJobDelivered): job first, then its assignments.
+      // Locking the job makes every confirm/override of this job run one after
+      // another, so two "last" confirmations can never both miss each other.
+      const job = await db.JobCard.findByPk(assignment.job_no, {
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      // Re-check the assignment under lock — it may have been confirmed or
+      // overridden while the files were uploading.
+      const lockedAssignment = await db.DeliveryAssignment.findOne({
+        where: { id: assignment.id },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      
+      if (!lockedAssignment || lockedAssignment.status !== "pending") {
+        throw Object.assign(
+          new Error("This delivery has already been confirmed."),
+          { statusCode: 400 },
+        );
+      }
+
+      if (!job || job.status !== "in_production") {
+        throw Object.assign(
+          new Error("Job is no longer in production."),
+          { statusCode: 400 },
+        );
+      }
+
+      await lockedAssignment.update(
         {
           challan_no: challan_no.trim(),
           challan_file_url: uploadedChallanLink,
@@ -189,25 +218,25 @@ export const confirmDeliveryByToken = async (req, res) => {
         { transaction: t },
       );
 
-      // Check if ALL assignments for this job are done (confirmed or overridden)
-      const pendingCount = await db.DeliveryAssignment.count({
+      // Check if ALL assignments for this job are done (confirmed or overridden).
+      // A locking read always sees the latest committed rows.
+      const stillPending = await db.DeliveryAssignment.findAll({
         where: {
           job_no: assignment.job_no,
           status: "pending",
         },
+        attributes: ["id"],
         transaction: t,
+        lock: t.LOCK.UPDATE,
       });
+
+      const pendingCount = stillPending.length;
 
       let finalStatus = null;
 
       if (pendingCount === 0) {
-        // All done → move job to delivered
-        const job = await db.JobCard.findByPk(assignment.job_no, {
-          transaction: t,
-          lock: t.LOCK.UPDATE,
-        });
-
-        if (job && job.status === "in_production") {
+        // All done → move job to delivered (job is already locked above)
+        if (job.status === "in_production") {
           const isAlreadySettled = ["Paid", "Complimentary"].includes(job.payment_status);
           finalStatus = isAlreadySettled ? "completed" : "delivered";
 
@@ -226,7 +255,7 @@ export const confirmDeliveryByToken = async (req, res) => {
           await advanceStage({
             job_no: assignment.job_no,
             new_stage: finalStatus,
-            performed_by_id: assignment.worker_id,
+            performed_by_id: lockedAssignment.worker_id,
             remarks: `(Delivery person confirmed → ${isAlreadySettled ? "Completed" : "Delivered"}) All delivery confirmations received`,
             transaction: t,
           });
@@ -268,8 +297,6 @@ export const confirmDeliveryByToken = async (req, res) => {
           console.error(`[push] Accounts notification failed for job ${assignment.job_no}:`, pushErr.message);
         }
       }
-
-
 
       return res.json({
         message: "Delivery confirmed successfully. Thank you!",
