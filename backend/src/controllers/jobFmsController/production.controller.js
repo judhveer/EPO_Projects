@@ -1451,7 +1451,23 @@ export const overrideDeliveryAssignment = async (req, res) => {
 
     // ── DB transaction ────────────
     const t = await db.sequelize.transaction();
-    try{
+
+
+   try{
+      // Lock order (same as markJobDelivered): job first, then its assignments.
+      // Locking the job makes every confirm/override of this job run one after
+      // another, so two "last" closes can never both miss each other.
+      const job = await db.JobCard.findByPk(job_no, {
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      if (!job) {
+        throw Object.assign(
+          new Error("Job not found."),
+          { statusCode: 404 }
+        );
+      }
+
       // Re-fetch with lock for safe concurrent update
       const lockedAssignment = await db.DeliveryAssignment.findOne({
         where: { 
@@ -1505,21 +1521,22 @@ export const overrideDeliveryAssignment = async (req, res) => {
         { transaction: t }
       );
 
-      // Check if all assignments are now done
-      const pendingCount = await db.DeliveryAssignment.count({
+
+      // Check if all assignments are now done.
+      // A locking read always sees the latest committed rows.
+      const stillPending = await db.DeliveryAssignment.findAll({
         where: { job_no, status: "pending" },
+        attributes: ["id"],
         transaction: t,
+        lock: t.LOCK.UPDATE,
       });
+      const pendingCount = stillPending.length;
 
       let finalStatus = null;     // ← hoisted so it's readable after commit
 
       if (pendingCount === 0) {
-        const job = await db.JobCard.findByPk(job_no, { 
-            transaction: t, 
-            lock: t.LOCK.UPDATE 
-        });
-
-        if (job && job.status === "in_production") {
+        // job is already locked above
+        if (job.status === "in_production") {
           const isAlreadySettled = ["Paid", "Complimentary"].includes(job.payment_status);
           finalStatus = isAlreadySettled ? "completed" : "delivered";
 
