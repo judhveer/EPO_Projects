@@ -359,6 +359,9 @@ export const updatePaymentStatus = async (req, res) => {
         const updateData = { payment_status };
         if (mode_of_payment) updateData.mode_of_payment = mode_of_payment;
 
+        // Captured before job.update() changes job.status, so the log shows the real status at payment time
+        const jobStatusAtPayment = job.status;
+
         // Auto-complete: Paid + already delivered → move to completed
         let autoCompleted = false;
         if (payment_status === "Paid" && job.status === "delivered") {
@@ -390,7 +393,7 @@ export const updatePaymentStatus = async (req, res) => {
                     payment_status,
                     mode_of_payment: mode_of_payment || null,
                     auto_completed: autoCompleted,
-                    job_status_at_payment: job.status,
+                    job_status_at_payment: jobStatusAtPayment,
                 },
             },
             { transaction: t }
