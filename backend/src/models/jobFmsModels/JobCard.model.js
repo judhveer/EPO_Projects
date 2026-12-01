@@ -74,6 +74,26 @@ export default (sequelize) => {
       order_handled_by: {
         type: DataTypes.STRING,
         allowNull: false,
+        comment: "Username snapshot of the handling CRM (display text). The real link is order_handled_by_id.",
+      },
+      order_handled_by_id: {
+        type: DataTypes.UUID,
+        allowNull: false,
+        references: { 
+          model: "users", 
+          key: "id" 
+        },
+        onUpdate: "CASCADE",
+        onDelete: "RESTRICT",
+        comment: "User ID of the CRM handling the job.",
+      },
+      created_by_id: {
+        type: DataTypes.UUID,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onUpdate: "CASCADE",
+        onDelete: "RESTRICT",
+        comment: "User ID of the person who wrote (created) the job card.",
       },
       execution_location: {
         type: DataTypes.ENUM("In-Bound", "Out-Bound"),
@@ -280,6 +300,8 @@ export default (sequelize) => {
         // 🔍 SEARCH Fields
         { fields: ["client_name"] },
         { fields: ["order_handled_by"] },
+        { name: "idx_jc_handled_by_id_status", fields: ["order_handled_by_id", "status"] },
+        { name: "idx_jc_created_by_id", fields: ["created_by_id"] },
         { fields: ["contact_number"] },
         { fields: ["email_id"] },
 
