@@ -25,6 +25,7 @@ import {
 
 import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotification.js";
 import { closeOpenWorkerLogs } from "../../services/jobFms/productionWorkerTimeLog.service.js";
+import { findHandlingCrm, findActiveCrmByUsername } from "../../utils/jobFms/handlingCrm.js";
 
 const {
   JobCard, JobItem, ClientApproval, JobAssignment, ActivityLog, ClientDetails,
@@ -134,6 +135,14 @@ export const createJobCard = async (req, res) => {
       });
     }
 
+    // Order Handled By must be an active CRM user — its id is the real link
+    const handlingCrm = await findActiveCrmByUsername(order_handled_by);
+    if (!handlingCrm) {
+      return res.status(400).json({
+        message: "Order Handled By must be an active CRM user.",
+      });
+    }
+
     if(!is_direct_to_production && (proof_date === null || proof_date === undefined || proof_date === "")) {
       return res.status(400).json({
         message: "Proof date is required for this job.",
@@ -199,7 +208,9 @@ export const createJobCard = async (req, res) => {
         contact_number,
         email_id: email_id === "" ? null : email_id,
         order_received_by,
-        order_handled_by,
+        order_handled_by: handlingCrm.username,
+        order_handled_by_id: handlingCrm.id,
+        created_by_id: req.user.id,
         execution_location,
         outbound_sent_to, // if outbound then this fields will be required
         paper_ordered_from, // if outbound then this fields will be required
@@ -617,10 +628,8 @@ export const createJobCard = async (req, res) => {
     //   });
     // }
 
-    // 2️⃣ Notify the assigned CRM
-    const crmUser = await User.findOne({
-      where: { username: order_handled_by },
-    });
+    // 2️⃣ Notify the assigned CRM (already loaded and validated above)
+    const crmUser = handlingCrm;
 
     // 3️⃣ Notify all Process Coordinators
     const coordinators = await User.findAll({
@@ -1175,6 +1184,10 @@ export const updateJobCard = async (req, res) => {
     "status",
     "current_stage",
     "assigned_designer",
+    // user links: set only by the server (created_by_id never changes;
+    // order_handled_by_id follows order_handled_by below)
+    "order_handled_by_id",
+    "created_by_id",
   ];
   SERVER_OWNED_FIELDS.forEach((f) => delete updates[f]);
 
@@ -1408,6 +1421,18 @@ export const updateJobCard = async (req, res) => {
     if (newDelivery.getTime() <= Date.now()) {
       return res.status(400).json({ message: "Delivery date cannot be in the past." });
     }
+  }
+
+
+  // ── Order Handled By: only checked when it REALLY changed ─────────────────
+  // (an old job whose CRM was later deactivated must still be editable)
+  if (jobCardChanges.order_handled_by) {
+    const handlingCrm = await findActiveCrmByUsername(updates.order_handled_by);
+    if (!handlingCrm) {
+      return res.status(400).json({ message: "Order Handled By must be an active CRM user." });
+    }
+    updates.order_handled_by = handlingCrm.username;
+    updates.order_handled_by_id = handlingCrm.id;
   }
 
   // Build item diff maps for email
@@ -2882,9 +2907,7 @@ async function sendJobNotificationEmail({
     const includeDesigner = !stageTransition; // only include designer on plain updates
 
     // ── Fetch CRM user (the person named in order_handled_by) ─────────────
-    const crmUser = order_handled_by
-      ? await User.findOne({ where: { username: order_handled_by } })
-      : null;
+    const crmUser = await findHandlingCrm(job);
 
     // ── Fetch Process Coordinators ─────────────────────────────────────────
     const coordinators = targetRoles.includes("Process Coordinator")
