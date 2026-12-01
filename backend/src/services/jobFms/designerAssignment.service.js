@@ -18,6 +18,7 @@ import db from "../../models/index.js";
 import { rankDesignersForAssignment } from "./designerAllocation.service.js";
 import { calculateMaxDesignDeadline } from "../../controllers/jobFmsController/designer.controller.js";
 import { advanceStage } from "../../utils/jobFms/stageTracking.js";
+import { findHandlingCrm } from "../../utils/jobFms/handlingCrm.js";
 import {
   sendPushToUser,
   sendPushToDepartment,
@@ -254,10 +255,8 @@ export async function autoAssignJob({
 
     // assigned_by_id: the CRM handling the job (same user as order_handled_by),
     // falling back to whoever created the job.
-    const crm = await User.findOne({
-      where: { username: job.order_handled_by },
-      attributes: ["id"],
-    });
+    const crm = await findHandlingCrm(job, { attributes: ["id"] });
+
     let assignedById = crm?.id ?? fallbackAssignedById;
     if (!assignedById) {
       // The sweep has no request user: use whoever created the job.
@@ -319,7 +318,7 @@ export async function sendAssignmentNotifications({
 
   let crmUser = null;
   try {
-    crmUser = await User.findOne({ where: { username: job.order_handled_by } });
+    crmUser = await findHandlingCrm(job);
   } catch (e) {
     console.warn(`CRM lookup failed for job ${job_no}:`, e.message);
   }
