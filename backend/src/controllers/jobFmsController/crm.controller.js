@@ -23,14 +23,14 @@ export const getAllJobsForCRM = async (req, res) => {
     const total = await JobCard.count({
       where: {
         status: ["sent_for_approval", "awaiting_client_response"],
-        order_handled_by: req.user?.username,
+        order_handled_by_id: req.user?.id,
       },
     });
 
     const jobCards = await JobCard.findAll({
       where: {
         status: ["sent_for_approval", "awaiting_client_response"],
-        order_handled_by: req.user?.username,
+        order_handled_by_id: req.user?.id,
       },
       // For items count
       attributes: {

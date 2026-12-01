@@ -10,6 +10,7 @@
 
 import { Op } from 'sequelize';
 import db from "../../models/index.js";
+import { advanceStage } from "../../utils/jobFms/stageTracking.js";
 
 const ACCOUNTS_DEPARTMENTS = ["Accounts", "CRM"];
 
@@ -249,6 +250,17 @@ export const updateBillInfo = async (req, res) => {
 
         await job.update(updateData, { transaction: t });
 
+        // Stage history: a delivered job marked Complimentary moves to completed
+        if (updateData.status === "completed") {
+            await advanceStage({
+                job_no,
+                new_stage: "completed",
+                performed_by_id: req.user?.id || null,
+                remarks: "(Marked Complimentary → Completed) Job was already delivered",
+                transaction: t,
+            });
+        }
+
         await db.ActivityLog.create(
             {
                 job_no,
@@ -347,6 +359,9 @@ export const updatePaymentStatus = async (req, res) => {
         const updateData = { payment_status };
         if (mode_of_payment) updateData.mode_of_payment = mode_of_payment;
 
+        // Captured before job.update() changes job.status, so the log shows the real status at payment time
+        const jobStatusAtPayment = job.status;
+
         // Auto-complete: Paid + already delivered → move to completed
         let autoCompleted = false;
         if (payment_status === "Paid" && job.status === "delivered") {
@@ -358,6 +373,17 @@ export const updatePaymentStatus = async (req, res) => {
 
         await job.update(updateData, { transaction: t });
 
+        // Stage history: a delivered job marked Paid moves to completed
+        if (autoCompleted) {
+            await advanceStage({
+                job_no,
+                new_stage: "completed",
+                performed_by_id: req.user?.id || null,
+                remarks: "(Payment marked Paid → Completed) Job was already delivered",
+                transaction: t,
+            });
+        }
+
         await db.ActivityLog.create(
             {
                 job_no,
@@ -367,7 +393,7 @@ export const updatePaymentStatus = async (req, res) => {
                     payment_status,
                     mode_of_payment: mode_of_payment || null,
                     auto_completed: autoCompleted,
-                    job_status_at_payment: job.status,
+                    job_status_at_payment: jobStatusAtPayment,
                 },
             },
             { transaction: t }

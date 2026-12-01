@@ -1,7 +1,6 @@
 import { Op } from "sequelize";
 import db from "../../models/index.js";
 const { JobCard, JobAssignment, StageTracking, ActivityLog, User } = db;
-import { advanceStage } from "../../utils/jobFms/stageTracking.js";
 import { sendMailForFMS } from "../../email/sendMail.js";
 import { rankDesignersForAssignment } from "../../services/jobFms/designerAllocation.service.js";
 import {

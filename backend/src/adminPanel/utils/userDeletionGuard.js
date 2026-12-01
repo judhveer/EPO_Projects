@@ -11,6 +11,8 @@
 // PushSubscription is also intentionally not checked — it's just a browser
 // push token with no historical value, safe to leave behind either way.
 
+// JobCard.order_handled_by_id and created_by_id ARE real FKs and are checked.
+
 import { Op } from "sequelize";
 import db from "../../models/index.js";
 
@@ -20,7 +22,7 @@ import db from "../../models/index.js";
  */
 
 export async function getDeletionBlockers(userId, transaction){
-    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount] = 
+    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount] = 
         await Promise.all([
             db.ActivityLog.count({ where: { performed_by_id: userId }, transaction }),
             db.JobProductionStageWorker.count({ where: { worker_id: userId }, transaction }),
@@ -28,6 +30,11 @@ export async function getDeletionBlockers(userId, transaction){
             db.JobCard.count({ where: { bill_created_by_id: userId }, transaction }),
             db.JobAssignment.count({
                 where: { [Op.or]: [{ designer_id: userId }, { assigned_by_id: userId }] },
+                transaction,
+            }),
+            // Real FKs (ON DELETE RESTRICT): job cards this user handles or created
+            db.JobCard.count({
+                where: { [Op.or]: [{ order_handled_by_id: userId }, { created_by_id: userId }] },
                 transaction,
             }),
         ]);
@@ -47,6 +54,10 @@ export async function getDeletionBlockers(userId, transaction){
     }
     if (designAssignCount > 0) {
         blockers.push(`${designAssignCount} design assignment${designAssignCount === 1 ? "" : "s"}`);
+    }
+
+    if (jobCardLinkCount > 0) {
+        blockers.push(`${jobCardLinkCount} job card${jobCardLinkCount === 1 ? "" : "s"} handled or created`);
     }
 
     if (blockers.length === 0) return null;

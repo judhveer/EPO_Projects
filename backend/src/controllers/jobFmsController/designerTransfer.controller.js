@@ -17,6 +17,7 @@
 import { Op } from "sequelize";
 import db from "../../models/index.js";
 import { advanceStage } from "../../utils/jobFms/stageTracking.js";
+import { findHandlingCrm } from "../../utils/jobFms/handlingCrm.js";
 import { sendPushToDepartment, sendPushToUser } from "../../utils/pushNotification.js";
 import { autoPauseActiveJob, calculateMaxDesignDeadlineWithRule } from "./designer.controller.js";
 import { assertUserCheckedInToWork } from "../../utils/jobFms/workerAttendance.js";
@@ -660,7 +661,7 @@ export const cancelRequestsAndStart = async (req, res) => {
 
             // ── Post-commit: same "started" push as designerStartTask ─────────
             const [crmUser, coordinators] = await Promise.all([
-                job.order_handled_by ? User.findOne({ where: { username: job.order_handled_by } }) : null,
+                findHandlingCrm(job),
                 User.findAll({ where: { department: "Process Coordinator", isActive: true } }),
             ]); 
 

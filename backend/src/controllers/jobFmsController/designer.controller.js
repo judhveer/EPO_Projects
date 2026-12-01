@@ -11,6 +11,7 @@ const {
   DesignerTransferRequest,
 } = db;
 import { advanceStage } from "../../utils/jobFms/stageTracking.js";
+import { findHandlingCrm } from "../../utils/jobFms/handlingCrm.js";
 import path from "path";
 
 import { sendMailForFMS } from "../../email/sendMail.js";
@@ -485,9 +486,7 @@ export const designerStartTask = async (req, res) => {
       /* ------------------ EMAIL AND PUSH NOTIFICATIONS ------------------ */
 
       // Fetch CRM user
-      const crmUser = await User.findOne({
-        where: { username: job.order_handled_by },
-      });
+      const crmUser = await findHandlingCrm(job);
 
       // Fetch Process Coordinators
       const coordinators = await User.findAll({
@@ -819,11 +818,7 @@ export const designerEndTask = async (req, res) => {
     });
 
     // Fetch CRM
-    const crmUser = await User.findOne({
-      where: {
-        username: job.order_handled_by,
-      },
-    });
+    const crmUser = await findHandlingCrm(job);
 
     // Fetch all Process Coordinators
     const coordinators = await User.findAll({

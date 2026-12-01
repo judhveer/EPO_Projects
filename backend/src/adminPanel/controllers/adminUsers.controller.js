@@ -277,7 +277,18 @@ export const updateUser = async (req, res) => {
         target.set(updateData);
         await target.save({ transaction: t });
 
+        // Username renamed → keep the "Order Handled By" text on job cards in step,
+        // so name filters and screens keep matching. The real link is order_handled_by_id.
+        if (updateData.username) {
+            await db.JobCard.update(
+                { order_handled_by: updateData.username },
+                { where: { order_handled_by_id: target.id }, transaction: t }
+            );
+        }
+
         await t.commit();
+
+
 
         // Invalidate auth cache for this user — their role/dept/username may have changed.
         await deleteCache(
