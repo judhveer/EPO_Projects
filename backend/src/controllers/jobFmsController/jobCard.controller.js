@@ -26,6 +26,11 @@ import {
 import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotification.js";
 import { closeOpenWorkerLogs } from "../../services/jobFms/productionWorkerTimeLog.service.js";
 import { findHandlingCrm, findActiveCrmByUsername } from "../../utils/jobFms/handlingCrm.js";
+import {
+  getOpenStageName,
+  recordInitialDeliveryDate,
+  recordDeliveryDateChange,
+} from "../../services/jobFms/deliveryDateHistory.service.js";
 
 const {
   JobCard, JobItem, ClientApproval, JobAssignment, ActivityLog, ClientDetails,
@@ -215,7 +220,7 @@ export const createJobCard = async (req, res) => {
         outbound_sent_to, // if outbound then this fields will be required
         paper_ordered_from, // if outbound then this fields will be required
         receiving_date_for_mm,
-        delivery_date,
+        delivery_date: parsedDelivery, // parsed as IST wall time — same value goes to the history
         delivery_location,
         delivery_address,
         proof_date: proof_date ?? null,
@@ -536,6 +541,15 @@ export const createJobCard = async (req, res) => {
       remarks: is_direct_to_production
         ? "(Job created → Ready for Production) Direct to production flag set"
         : "(Job created → Coordinator review) Job sent for coordinator review",
+      transaction: t,
+    });
+
+    // 5. Delivery date history: version 1
+    await recordInitialDeliveryDate({
+      job: jobCard,
+      deliveryDate: parsedDelivery,
+      changedById: req.user.id,
+      stage: initialStage,
       transaction: t,
     });
 
@@ -1421,6 +1435,8 @@ export const updateJobCard = async (req, res) => {
     if (newDelivery.getTime() <= Date.now()) {
       return res.status(400).json({ message: "Delivery date cannot be in the past." });
     }
+    // Save the parsed date (IST wall time) — the same value goes to the history
+    updates.delivery_date = newDelivery;
   }
 
 
@@ -1606,6 +1622,12 @@ export const updateJobCard = async (req, res) => {
     // Filled only when a not-yet-started designer assignment is removed.
     let removedAssignment = null;
 
+    // Where the job is BEFORE this save (read before any stage move below) —
+    // stored with the delivery date history.
+    const stageBeforeSave = jobCardChanges.delivery_date
+      ? await getOpenStageName(job_no, t)
+      : null;
+
     if (nowMovingToProduction) {
       const wasAssigned = jobCard.status === "assigned_to_designer";
 
@@ -1753,6 +1775,20 @@ export const updateJobCard = async (req, res) => {
       : null;
 
     await jobCard.update(updates, { transaction: t });
+
+    // ── Delivery date history: a new version for every real change ─────────
+    if (deliveryDateChanged) {
+      await recordDeliveryDateChange({
+        job_no,
+        newDate: updates.delivery_date,
+        previousDate: oldJobCardData.delivery_date,
+        changeType: "edit",
+        changedById: req.user.id,
+        jobStatus: oldJobCardData.status,
+        stage: stageBeforeSave,
+        transaction: t,
+      });
+    }
 
     if (assignmentToRecalc) {
       const recalc = await recalculateEstimateOnDeliveryChange({

@@ -22,6 +22,7 @@ export default function associateJobFmsModels(models) {
     JobProductionStageWorker,
     DeliveryAssignment,
     DesignerTransferRequest,
+    DeliveryDateHistory,
     // ProductionWorkerMaster removed — table dropped, workers are now Users
   } = models;
 
@@ -168,6 +169,28 @@ export default function associateJobFmsModels(models) {
     StageTracking.belongsTo(User, {
       as: "performedBy",
       foreignKey: "performed_by_id",
+    });
+  }
+
+  // 🔗 DeliveryDateHistory (history is kept forever → RESTRICT, never cascade)
+  if (DeliveryDateHistory) {
+    JobCard.hasMany(DeliveryDateHistory, {
+      as: "deliveryDateHistory",
+      foreignKey: "job_no",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
+    });
+    DeliveryDateHistory.belongsTo(JobCard, {
+      as: "jobCard",
+      foreignKey: "job_no",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
+    });
+    DeliveryDateHistory.belongsTo(User, {
+      as: "changedBy",
+      foreignKey: "changed_by_id",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
     });
   }
 
