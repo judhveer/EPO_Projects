@@ -45,6 +45,7 @@ import DeliveryAssignmentModel from "./jobFmsModels/DeliveryAssignment.model.js"
 import PushSubscriptionModel from "./jobFmsModels/PushSubscription.model.js";
 import DesignerTransferRequestModel from "./jobFmsModels/DesignerTransferRequest.model.js";
 import JobProductionWorkerTimeLogModel from "./jobFmsModels/JobProductionWorkerTimeLog.model.js";
+import DeliveryDateHistoryModel from "./jobFmsModels/DeliveryDateHistory.model.js";
 
 // jobFMS job card accounts models:
 import ItemMasterModel from "./jobFmsModels/AccountsJobItems/ItemMaster.model.js";
@@ -101,6 +102,7 @@ const DeliveryAssignment = DeliveryAssignmentModel(sequelize);
 const PushSubscription = PushSubscriptionModel(sequelize);
 const DesignerTransferRequest = DesignerTransferRequestModel(sequelize);
 const JobProductionWorkerTimeLog = JobProductionWorkerTimeLogModel(sequelize);
+const DeliveryDateHistory = DeliveryDateHistoryModel(sequelize);
 
 // Job FMS job card accounts Models:
 const ItemMaster = ItemMasterModel(sequelize);
@@ -136,6 +138,7 @@ associateJobFmsModels({
   JobProductionStageWorker,
   DeliveryAssignment,
   DesignerTransferRequest,
+  DeliveryDateHistory,
 });
 
 // Associations (ticketId attribute)
@@ -280,6 +283,7 @@ export default {
   PushSubscription,
   DesignerTransferRequest,
   JobProductionWorkerTimeLog,
+  DeliveryDateHistory,
 
   // Job FMS job card accounts Models:
   ItemMaster,
