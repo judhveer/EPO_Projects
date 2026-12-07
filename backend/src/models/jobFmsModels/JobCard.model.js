@@ -260,6 +260,14 @@ export default (sequelize) => {
         allowNull: true,
         comment: "Timestamp when the current production_stage began. Used for stage-duration reports.",
       },
+
+      rework_round: {
+        type: DataTypes.SMALLINT.UNSIGNED,
+        allowNull: false,
+        defaultValue: 0,
+        comment: "Quality Check send-backs so far. 0 = original work; +1 each time QC sends the job back.",
+      },
+
       delivered_at: {
         type: DataTypes.DATE,
         allowNull: true,

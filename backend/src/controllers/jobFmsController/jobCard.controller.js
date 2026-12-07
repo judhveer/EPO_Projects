@@ -1202,6 +1202,8 @@ export const updateJobCard = async (req, res) => {
     // order_handled_by_id follows order_handled_by below)
     "order_handled_by_id",
     "created_by_id",
+    // changed only by the Quality Check send-back flow
+    "rework_round",
   ];
   SERVER_OWNED_FIELDS.forEach((f) => delete updates[f]);
 

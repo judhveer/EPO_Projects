@@ -519,6 +519,7 @@ export const advanceProductionStage = async (req, res) => {
           worker_id: w.id,
           recorded_by_id: req.user?.id || null,
           status: "assigned",
+          rework_round: job.rework_round, // job row is locked above
         })),
         { transaction: t }
       );
@@ -854,22 +855,35 @@ export const revertProductionStage = async (req, res) => {
         }
       }
 
-      // ── Mark ALL workers who completed the TO stage (e.g. Printing) as caused_rework ──
-      // Multiple workers may have worked on that stage together — all share responsibility.
-      // Using UPDATE (not increment) because caused_rework is a boolean flag, so
-      // marking an already-marked assignment 1→1 is idempotent and safe.
+      // ── Mark the workers whose work QC rejected as caused_rework ──────────
+      // Only the LATEST finished work of the TO stage (e.g. Printing) is the
+      // work QC just checked. Workers of an earlier round were already marked
+      // for their own send-back and must not be marked again.
+      // Multiple workers may have worked on that round together — all share
+      // responsibility.
+      const latestFinishedRound = await db.JobProductionStageWorker.max("rework_round", {
+        where: {
+          job_no,
+          stage_name: to_stage,
+          status: { [Op.in]: ["completed", "force_completed"] },
+        },
+        transaction: t,
+      });
 
-      await db.JobProductionStageWorker.update(
-        { caused_rework: true },
-        {
-          where: {
-            job_no,
-            stage_name: to_stage,
-            status: { [Op.in]: ["completed", "force_completed"] },
-          },
-          transaction: t,
-        }
-      );
+      if (latestFinishedRound !== null && latestFinishedRound !== undefined) {
+        await db.JobProductionStageWorker.update(
+          { caused_rework: true },
+          {
+            where: {
+              job_no,
+              stage_name: to_stage,
+              rework_round: latestFinishedRound,
+              status: { [Op.in]: ["completed", "force_completed"] },
+            },
+            transaction: t,
+          }
+        );
+      }
 
     }
     else {
@@ -917,6 +931,14 @@ export const revertProductionStage = async (req, res) => {
       production_stage: to_stage,
       production_stage_started_at: new Date(),
     };
+
+    // A Quality Check send-back opens the next rework round. Every assignment
+    // created from now on (this revert and the stages after it) carries it.
+    // A coordinator revert from any other stage is a correction, not a defect:
+    // the round stays the same.
+    if (fromStage === "quality_check") {
+      updates.rework_round = (job.rework_round || 0) + 1;
+    }
 
     if (fromStage === "out_for_delivery") {
       updates.delivery_persons_name = null;
@@ -972,6 +994,7 @@ export const revertProductionStage = async (req, res) => {
           worker_id: w.id,
           recorded_by_id: req.user?.id || null,
           status: "assigned",
+          rework_round: job.rework_round, // already the new round after job.update above
         })),
         { transaction: t }
       );
@@ -999,6 +1022,7 @@ export const revertProductionStage = async (req, res) => {
           remarks: remarks.trim(),
           ...(fromStage === "quality_check" && {
             rework_attributed_to_stage: to_stage,
+            rework_round: job.rework_round,
           }),
         },
       },
@@ -2010,6 +2034,7 @@ export const assignAdditionalWorkers = async (req, res) => {
         worker_id: w.id,
         recorded_by_id: req.user?.id || null,
         status: "assigned",
+        rework_round: job.rework_round, // job row is locked above
       })),
       { transaction: t }
     );
