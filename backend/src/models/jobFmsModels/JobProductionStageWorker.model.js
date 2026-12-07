@@ -98,7 +98,14 @@ export default (sequelize) => {
         allowNull: false,
         defaultValue: false,
         comment: "Whether this assignment's output failed QC and caused rework.",
-      }
+      },
+      rework_round: {
+        type: DataTypes.SMALLINT.UNSIGNED,
+        allowNull: false,
+        defaultValue: 0,
+        comment: "The job's rework_round when this assignment was created. 0 = original work, 1+ = rework after a QC send-back.",
+      },
+
     },
     {
       tableName: "jobfms_production_stage_workers",
