@@ -149,6 +149,13 @@ export default (sequelize) => {
       payment_status: {
         type: DataTypes.ENUM("Paid", "Half Paid", "Un-paid", "Complimentary"),
       },
+
+      paid_at: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        comment: "When payment_status became Paid. Kept while it stays Paid, cleared when it leaves Paid. Set only by the beforeSave hook.",
+      },
+
       status: {
         type: DataTypes.ENUM(
           "coordinator_review",
@@ -352,6 +359,26 @@ export default (sequelize) => {
     if (job.status !== "in_production" && job.production_stage !== null) {
       job.production_stage = null;
       job.production_stage_started_at = null;
+    }
+  });
+
+
+  // Paid-on date — one place for every screen that changes payment_status
+  // (job card create/edit, Accounts payment, Complimentary bill):
+  //  • becomes "Paid"        → paid_at = now
+  //  • stays "Paid"          → paid_at unchanged (e.g. only mode_of_payment edited)
+  //  • leaves "Paid"         → paid_at = null
+  // Runs on create and on instance save/update. JobCard.update() (static) does
+  // NOT run it, so payment_status must never be changed with a static update.
+  JobCard.addHook("beforeSave", (job) => {
+    if (!job.isNewRecord && !job.changed("payment_status")) return;
+
+    if (job.payment_status === "Paid") {
+      if (job.isNewRecord || job.previous("payment_status") !== "Paid") {
+        job.paid_at = new Date();
+      }
+    } else {
+      job.paid_at = null;
     }
   });
 
