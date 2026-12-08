@@ -1204,6 +1204,8 @@ export const updateJobCard = async (req, res) => {
     "created_by_id",
     // changed only by the Quality Check send-back flow
     "rework_round",
+    // set only by the JobCard beforeSave hook when payment becomes Paid
+    "paid_at",
   ];
   SERVER_OWNED_FIELDS.forEach((f) => delete updates[f]);
 
