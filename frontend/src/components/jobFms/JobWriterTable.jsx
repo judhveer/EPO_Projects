@@ -7,8 +7,13 @@ import { createPortal } from "react-dom";
 import { DateTime } from "luxon";
 import JobItemsSidebar from "../../components/jobFms/commonDashboard/JobItemsSidebar";
 import DashboardFilters from "./commonDashboard/DashboardFilters.jsx";
+import { useAuth } from "../../context/AuthContext";
+import { canWriteJobCards } from "../../lib/permissions";
 
 export default function JobWriterTable() {
+  const { user } = useAuth();
+  // Only CRM edits or cancels job cards; others keep View/Download
+  const canWrite = canWriteJobCards(user);
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedJob, setSelectedJob] = useState(null); // 👈 For modal
@@ -432,6 +437,7 @@ export default function JobWriterTable() {
                               left: `${openActionDropdown.rect.right - 200}px`,
                             }}
                           >
+                            {canWrite && (
                             <button
                               onClick={() => {
                                 setOpenActionDropdown(null);
@@ -441,6 +447,7 @@ export default function JobWriterTable() {
                             >
                               ✏️ Edit
                             </button>
+                            )}
 
                             <button
                               onClick={() => {
@@ -452,6 +459,7 @@ export default function JobWriterTable() {
                               📄 Download Card
                             </button>
 
+                            {canWrite && (
                             <button
                               onClick={() => {
                                 setOpenActionDropdown(null);
@@ -461,6 +469,7 @@ export default function JobWriterTable() {
                             >
                               🚫 Cancel
                             </button>
+                            )}
                           </motion.div>
                         </AnimatePresence>,
                         document.body,
