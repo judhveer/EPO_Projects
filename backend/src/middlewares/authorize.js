@@ -27,3 +27,22 @@ export function requirePermission(perm){
         });
     }
 }
+
+
+
+// Allows only users of the given departments — there is NO Boss/Admin bypass.
+// Used for operational actions that only one department may do (MIS role locks:
+// e.g. only CRM writes job cards). Viewing stays open; only actions use this.
+export function requireDepartment(...departments) {
+    const allowed = new Set(departments);
+    return (req, res, next) => {
+        if (req.user?.isActive && allowed.has(req.user.department)) {
+            return next();
+        }
+        return res.status(403).json({
+            message: `Only ${departments.join(" / ")} users can do this.`,
+            status: false,
+            data: null
+        });
+    };
+}
