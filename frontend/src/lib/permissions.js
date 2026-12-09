@@ -98,3 +98,12 @@ export function can(user, perm) {
 
 
 }
+
+
+
+// Operational write actions locked to one department — there is NO Boss/Admin
+// bypass here (MIS role locks). Must match requireDepartment() on the backend.
+// Only CRM writes job cards: create, edit (incl. Direct to Production), cancel.
+export function canWriteJobCards(user) {
+    return user?.department === "CRM";
+}
