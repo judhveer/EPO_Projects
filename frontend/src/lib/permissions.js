@@ -107,3 +107,11 @@ export function can(user, perm) {
 export function canWriteJobCards(user) {
     return user?.department === "CRM";
 }
+
+
+// Only the Production Coordinator moves production jobs (advance, revert,
+// delivered, force-complete, delivery override, add workers). Admin and the
+// Boss can still open the Production page, read-only.
+export function canActOnProduction(user) {
+    return user?.department === "Production Coordinator";
+}
