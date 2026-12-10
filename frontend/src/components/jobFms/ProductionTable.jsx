@@ -4,6 +4,8 @@ import { DateTime } from "luxon";
 import JobItemsSidebar from "../../components/jobFms/commonDashboard/JobItemsSidebar";
 import StageChip from "./production/StageChip.jsx";
 import AdvanceStageModal from "./production/AdvanceStageModal.jsx";
+import { useAuth } from "../../context/AuthContext";
+import { canActOnProduction } from "../../lib/permissions";
 
 
 const STAGE_PILLS = [
@@ -70,6 +72,7 @@ const JobRow = memo(function JobRow({
   onDownload,
   onOpen,
   onViewItems,
+  canAct,
 }) {
   const createdOn = fmtIST(job.createdAt);
   return (
@@ -269,7 +272,7 @@ const JobRow = memo(function JobRow({
         <td className="border p-2 sticky right-0 bg-inherit group-hover:bg-blue-50 z-10 text-center">
           <button onClick={() => onOpen(job)}
             className="px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm">
-            Update Stage
+            {canAct ? "Update Stage" : "View"}
           </button>
         </td>
       </tr>
@@ -278,6 +281,9 @@ const JobRow = memo(function JobRow({
 
 
 export default function ProductionTable() {
+  const { user } = useAuth();
+  // Only the Production Coordinator acts; Admin / Boss open the modal read-only
+  const canAct = canActOnProduction(user);
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -540,6 +546,7 @@ export default function ProductionTable() {
                   onDownload={handleDownloadCard}
                   onOpen={setActiveJob}
                   onViewItems={setItemSidebarJobNo}
+                  canAct={canAct}
                 />
               ))
             ) : (
@@ -568,7 +575,7 @@ export default function ProductionTable() {
       </div>
 
       {activeJob && (
-        <AdvanceStageModal job={activeJob} onClose={() => setActiveJob(null)} onSuccess={fetchJobs} />
+        <AdvanceStageModal job={activeJob} onClose={() => setActiveJob(null)} onSuccess={fetchJobs} readOnly={!canAct} />
       )}
       <JobItemsSidebar jobNo={itemSidebarJobNo} onClose={() => setItemSidebarJobNo(null)} />
     </div>
