@@ -115,3 +115,11 @@ export function canWriteJobCards(user) {
 export function canActOnProduction(user) {
     return user?.department === "Production Coordinator";
 }
+
+
+
+// Only the Process Coordinator assigns designers by hand and overrides the
+// estimated time. The Boss / Admin can still open the page, read-only.
+export function canActAsProcessCoordinator(user) {
+    return user?.department === "Process Coordinator";
+}
