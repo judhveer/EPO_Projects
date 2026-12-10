@@ -23,6 +23,8 @@ import {
   cancelRequestsAndStart,
 } from "../../controllers/jobFmsController/designerTransfer.controller.js";
 
+import { requireDepartment } from "../../middlewares/authorize.js";
+
 
 
 const router = express.Router();
@@ -44,19 +46,23 @@ router.get("/transfer-requests/badge-count",  getBadgeCount);
 // ── Transfer — mutations ──────────────────────────────────────────────
 // Specific transfer-request paths must come BEFORE /:job_no paths
 // to prevent Express matching "transfer-requests" as a job_no param.
-router.post(  "/transfer-requests",                              createTransferRequest);
-router.delete("/transfer-requests/:request_id",                  cancelTransferRequest);
-router.patch( "/transfer-requests/:request_id/accept",           acceptTransferRequest);
-router.patch( "/transfer-requests/:request_id/reject",           rejectTransferRequest);
-router.patch( "/transfer-requests/:request_id/dismiss",          dismissTransferNotification);
+// Only Designer-department users do design work (transfers, estimated time,
+// start / pause / resume / end). Reading job lists stays open.
+const designerOnly = requireDepartment("Designer");
+
+router.post(  "/transfer-requests",                    designerOnly, createTransferRequest);
+router.delete("/transfer-requests/:request_id",        designerOnly, cancelTransferRequest);
+router.patch( "/transfer-requests/:request_id/accept", designerOnly, acceptTransferRequest);
+router.patch( "/transfer-requests/:request_id/reject", designerOnly, rejectTransferRequest);
+router.patch( "/transfer-requests/:request_id/dismiss", designerOnly, dismissTransferNotification);
 
 // ── Job actions ───────────────────────────────────────────────────────
-router.patch("/set-estimated-time", setEstimatedTime);
-router.patch("/:job_no/start", designerStartTask);
-router.patch("/:job_no/pause", designerPauseTask);
-router.patch("/:job_no/resume", designerResumeTask);
-router.patch("/:job_no/end", designerEndTask);
-router.patch("/:job_no/cancel-requests-and-start", cancelRequestsAndStart);
+router.patch("/set-estimated-time", designerOnly, setEstimatedTime);
+router.patch("/:job_no/start", designerOnly, designerStartTask);
+router.patch("/:job_no/pause", designerOnly, designerPauseTask);
+router.patch("/:job_no/resume", designerOnly, designerResumeTask);
+router.patch("/:job_no/end", designerOnly, designerEndTask);
+router.patch("/:job_no/cancel-requests-and-start", designerOnly, cancelRequestsAndStart);
 
 
 export default router;
