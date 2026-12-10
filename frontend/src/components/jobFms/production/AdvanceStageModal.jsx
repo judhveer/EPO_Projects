@@ -75,7 +75,9 @@ function calcWorkTime(w) {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-export default function AdvanceStageModal({ job, onClose, onSuccess }) {
+// readOnly: Admin / Boss see the stage, workers and delivery status, but no
+// action button (only the Production Coordinator can act — backend enforces it).
+export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = false }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [opts, setOpts] = useState(null);
@@ -363,8 +365,13 @@ export default function AdvanceStageModal({ job, onClose, onSuccess }) {
             <div className="flex justify-between items-start mb-4">
               <div>
                 <h3 className="text-xl font-bold text-blue-700">
-                  Update Stage
+                  {readOnly ? "Production Status" : "Update Stage"}
                 </h3>
+                {readOnly && (
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    View only — only the Production Coordinator can change stages.
+                  </p>
+                )}
                 <p className="text-sm text-gray-500">
                   Job <span className="font-semibold">#{job.job_no}</span> —{" "}
                   {job.client_name}
@@ -421,7 +428,7 @@ export default function AdvanceStageModal({ job, onClose, onSuccess }) {
                       <span>Stage Workers</span>
                       <div className="flex items-center gap-2">
                         {/* Only show Assign More when not already in that mode */}
-                        {!assigningMore && (
+                        {!readOnly && !assigningMore && (
                           <button
                             onClick={() => {
                               setAssigningMore(true);
@@ -492,7 +499,7 @@ export default function AdvanceStageModal({ job, onClose, onSuccess }) {
                               >
                                 {WORKER_STATUS_LABEL[w.status] || w.status}
                               </span>
-                              {isPending && forcingComplete !== w.id && (
+                              {!readOnly && isPending && forcingComplete !== w.id && (
                                 <button
                                   onClick={() => {
                                     setForcingComplete(w.id);
@@ -645,7 +652,7 @@ export default function AdvanceStageModal({ job, onClose, onSuccess }) {
                             >
                               {da.status}
                             </span>
-                            {da.status === "pending" &&
+                            {!readOnly && da.status === "pending" &&
                               overriding !== da.id && (
                                 <button
                                   onClick={() => {
@@ -815,7 +822,7 @@ export default function AdvanceStageModal({ job, onClose, onSuccess }) {
                 )}
 
                 {/* Forward actions (existing — unchanged) */}
-                {opts?.forward_stages?.length > 0 && (
+                {!readOnly && opts?.forward_stages?.length > 0 && (
                   <div className="mb-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase mb-2">
                       Move Forward To
@@ -851,7 +858,7 @@ export default function AdvanceStageModal({ job, onClose, onSuccess }) {
                 )}
 
                 {/* Mark Delivered — pickup only (existing — unchanged) */}
-                {opts?.can_mark_delivered && (
+                {!readOnly && opts?.can_mark_delivered && (
                   <div className="mb-4">
                     <button
                       onClick={() => handleActionSelect({ type: "deliver" })}
@@ -885,7 +892,7 @@ export default function AdvanceStageModal({ job, onClose, onSuccess }) {
                 )}
 
                 {/* Reverse actions (existing — unchanged) */}
-                {opts?.reverse_stages?.length > 0 && (
+                {!readOnly && opts?.reverse_stages?.length > 0 && (
                   <div className="mb-4">
                     <div className="text-xs font-semibold text-gray-600 uppercase mb-2">
                       Revert To{" "}
