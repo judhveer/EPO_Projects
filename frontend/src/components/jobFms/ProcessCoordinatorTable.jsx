@@ -4,6 +4,8 @@ import React, {
 import api from "../../lib/api";
 import { motion, AnimatePresence } from "framer-motion";
 import { DateTime } from "luxon";
+import { useAuth } from "../../context/AuthContext";
+import { canActAsProcessCoordinator } from "../../lib/permissions";
 
 // helper Functions
 
@@ -123,7 +125,7 @@ function JobRow({ job, label, onSetEstTime }) {
       <div className="flex items-center gap-2 mt-1.5 flex-wrap">
         <span className="text-[11px] opacity-70 shrink-0">⏱ Est. Completion:</span>
 
-        {editing ? (
+        {editing && onSetEstTime ? (
           <input
             type="datetime-local"
             autoFocus
@@ -137,7 +139,7 @@ function JobRow({ job, label, onSetEstTime }) {
             }}
             className="text-[11px] border rounded px-1.5 py-0.5 text-black bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 w-[155px]"
           />
-        ) : (
+        ) : onSetEstTime ? (
           <button
             onClick={() => { setEditing(true); setEstError(null); }}
             className="text-[11px] underline decoration-dashed underline-offset-2 opacity-90 hover:opacity-100 text-left"
@@ -149,6 +151,14 @@ function JobRow({ job, label, onSetEstTime }) {
             }
             <span className="ml-1 opacity-50">✏️</span>
           </button>
+        ) : (
+          // read-only (not the Process Coordinator): show the time, no editing
+          <span className="text-[11px] opacity-90">
+            {localEst
+              ? DateTime.fromJSDate(new Date(localEst))
+                  .setZone("Asia/Kolkata").toFormat("dd LLL yyyy, hh:mm a")
+              : "—"}
+          </span>
         )}
 
         {/* Feedback indicators */}
@@ -353,6 +363,9 @@ function DesignerStatusModal({ designers, onClose, onSetEstTime }) {
 
 
 export default function ProcessCoordinatorTable() {
+  const { user } = useAuth();
+  // Only the Process Coordinator assigns / overrides; Boss / Admin view only
+  const canAct = canActAsProcessCoordinator(user);
   const [jobs, setJobs] = useState([]);
   const [designers, setDesigners] = useState([]);
   // const [openDropdownJob, setOpenDropdownJob] = useState(null);
@@ -601,11 +614,11 @@ export default function ProcessCoordinatorTable() {
                   </td>
                   <td className="border p-2">{job.task_priority}</td>
                   <td
-                    className="border p-2 cursor-pointer"
-                    onClick={() => { setSelectedJobForAssign(job); setShowAssignModal(true); }}
+                    className={`border p-2 ${canAct ? "cursor-pointer" : ""}`}
+                    onClick={canAct ? () => { setSelectedJobForAssign(job); setShowAssignModal(true); } : undefined}
                   >
-                    <div className="font-semibold text-blue-700">
-                      {assignedDesigner ? assignedDesigner.name : "Click to Assign"}
+                    <div className={`font-semibold ${canAct ? "text-blue-700" : "text-gray-600"}`}>
+                      {assignedDesigner ? assignedDesigner.name : canAct ? "Click to Assign" : "Not assigned"}
                     </div>
                   </td>
                 </tr>
@@ -732,7 +745,7 @@ export default function ProcessCoordinatorTable() {
           <DesignerStatusModal
             designers={designers}
             onClose={() => setShowDesignerStatus(false)}
-            onSetEstTime={handleEstSaveFromModal}
+            onSetEstTime={canAct ? handleEstSaveFromModal : null}
           />
         )}
       </AnimatePresence>

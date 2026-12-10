@@ -929,7 +929,7 @@ export const rejectTransferRequest = async (req, res) => {
         const { request_id } = req.params;
         const { rejection_reason } = req.body || {};
 
-        if(!rejection_reason.trim()){
+        if(typeof rejection_reason !== "string" || !rejection_reason.trim()){
             throw Object.assign(
                 new Error("rejection_reason is required."),
                 { statusCode: 400 }
