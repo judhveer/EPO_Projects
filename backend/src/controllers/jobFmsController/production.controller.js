@@ -32,11 +32,27 @@ const { JobCard, ActivityLog } = db;
 // Role guard — production dashboard is owned by Production Coordinator.
 // Admin is allowed for support / oversight.
 // ─────────────────────────
-const ALLOWED_DEPARTMENTS = ["Admin", "Production Coordinator"];
+// Production ACTIONS (advance, revert, delivered, force-complete, delivery
+// override, add workers): Production Coordinator only — no Admin, no Boss.
+const ALLOWED_DEPARTMENTS = ["Production Coordinator"];
 
 function ensureProductionRole(req) {
-  if (!req.user || !ALLOWED_DEPARTMENTS.includes(req.user.department)) {
+  if (!req.user || !req.user.isActive || !ALLOWED_DEPARTMENTS.includes(req.user.department)) {
     const err = new Error("Only Production Coordinator can perform this action.");
+    err.statusCode = 403;
+    throw err;
+  }
+}
+
+// Production VIEWS (valid stages, stage workers, worker stats): the
+// Production Coordinator, plus Admin and the Boss, who can look but not act.
+const VIEW_DEPARTMENTS = ["Production Coordinator", "Admin"];
+const VIEW_ROLES = ["BOSS", "ADMIN"];
+
+function ensureProductionViewer(req) {
+  const u = req.user;
+  if (!u || !u.isActive || !(VIEW_DEPARTMENTS.includes(u.department) || VIEW_ROLES.includes(u.role))) {
+    const err = new Error("You are not allowed to view production details.");
     err.statusCode = 403;
     throw err;
   }
@@ -168,7 +184,7 @@ export const getJobsForProduction = async (req, res) => {
 // ═══════════════
 export const getValidStagesForJob = async (req, res) => {
   try {
-    ensureProductionRole(req);
+    ensureProductionViewer(req);
     const { job_no } = req.params;
 
     const job = await JobCard.findByPk(job_no, {
@@ -1252,7 +1268,7 @@ export const markJobDelivered = async (req, res) => {
 // ════════
 export const getStageWorkersForJob = async (req, res) => {
   try {
-    ensureProductionRole(req);
+    ensureProductionViewer(req);
     const { job_no } = req.params;
 
     const rows = await db.JobProductionStageWorker.findAll({
@@ -1655,7 +1671,7 @@ export const overrideDeliveryAssignment = async (req, res) => {
 // ══════════════════════════════════════════════════════════════════════
 export const getWorkerStats = async (req, res) => {
   try {
-    ensureProductionRole(req);
+    ensureProductionViewer(req);
 
     // All active Production Workers
     const allWorkers = await db.User.findAll({
