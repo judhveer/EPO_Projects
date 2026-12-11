@@ -140,6 +140,15 @@ export const createJobCard = async (req, res) => {
       });
     }
 
+
+    // A new job never has a bill yet, so it can only start Un-paid or Half Paid.
+    // Paid is marked later (after the bill), Complimentary only by Accounts.
+    if (!["Un-paid", "Half Paid"].includes(payment_status)) {
+      return res.status(400).json({
+        message: "A new job card can only be Un-paid or Half Paid. Mark it Paid from the Accounts screen after the bill is created.",
+      });
+    }
+
     // Order Handled By must be an active CRM user — its id is the real link
     const handlingCrm = await findActiveCrmByUsername(order_handled_by);
     if (!handlingCrm) {
@@ -1271,11 +1280,17 @@ export const updateJobCard = async (req, res) => {
   }
 
   // ── Payment lock ──────────────────────────────────────────────────────────
-  // Paid / Complimentary jobs: payment fields are owned by Accounts. They can
-  // only be touched from this form if the payable amount REALLY changed
+  // Complimentary jobs: set only by Accounts (Complimentary bill). Their payment
+  // fields never change from this form — not even when the amount changes.
+  // Paid jobs: payment fields are owned by Accounts. They can only be touched
+  // from this form if the payable amount REALLY changed
   // (final = total - discount + GST, compared to what is stored in the DB).
   const SETTLED_PAYMENT = ["Paid", "Complimentary"];
-  if (SETTLED_PAYMENT.includes(jobCard.payment_status)) {
+  if (jobCard.payment_status === "Complimentary") {
+    delete updates.payment_status;
+    delete updates.mode_of_payment;
+    delete updates.advance_payment;
+  } else if (jobCard.payment_status === "Paid") {
     const cents = (n) => Math.round(Number(n || 0) * 100);
     const oldFinal = cents(
       computeGST(
@@ -1302,6 +1317,23 @@ export const updateJobCard = async (req, res) => {
       return res.status(400).json({
         message:
           "The payable amount changed on a settled job. Set Payment Status to Half Paid or Un-paid.",
+      });
+    }
+  }
+
+
+  // A NEW payment status chosen on this form:
+  //  • Complimentary → never (only the Accounts Complimentary bill sets it)
+  //  • Paid          → only once the bill is created
+  if ("payment_status" in updates && updates.payment_status !== jobCard.payment_status) {
+    if (!["Paid", "Half Paid", "Un-paid"].includes(updates.payment_status)) {
+      return res.status(400).json({
+        message: "Payment Status can be Half Paid or Un-paid here. Complimentary is set by Accounts.",
+      });
+    }
+    if (updates.payment_status === "Paid" && jobCard.bill_created !== "yes") {
+      return res.status(400).json({
+        message: "Cannot mark as Paid before the bill is created.",
       });
     }
   }
