@@ -2021,7 +2021,10 @@ export default function JobCardForm({
     originalFinalAmount !== null &&
     Math.round(currentFinalAmount * 100) !== Math.round(originalFinalAmount * 100);
 
-  const paymentLocked = isPaymentSettled && !amountChanged;
+  // Complimentary is set only by Accounts → always locked here, even if the
+  // amount changes. Paid unlocks only when the payable amount really changes.
+  const isComplimentary = isEditMode && existingJob?.payment_status === "Complimentary";
+  const paymentLocked = isComplimentary || (isPaymentSettled && !amountChanged);
 
   return (
     <FormCard title="Job Card Entry">
@@ -2778,7 +2781,9 @@ export default function JobCardForm({
 
           {isPaymentSettled && (
             <p className={`mt-2 text-xs ${paymentLocked ? "text-slate-500" : "text-amber-700"}`}>
-              {paymentLocked
+              {isComplimentary
+                ? "🔒 Complimentary job — payment is managed by Accounts and cannot be changed here."
+                : paymentLocked
                 ? `🔒 Payment is ${existingJob.payment_status} — locked (managed by Accounts). Payment fields unlock only if the payable amount actually changes.`
                 : "⚠️ Payable amount changed — please re-select Payment Status (Half Paid / Un-paid) and update the advance."}
             </p>
