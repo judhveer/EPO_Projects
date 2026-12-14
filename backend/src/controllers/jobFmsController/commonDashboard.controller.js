@@ -1,5 +1,6 @@
 import { Op, fn, col, literal } from "sequelize";
 import db from "../../models/index.js";
+import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 
 const {
   JobCard,
@@ -209,6 +210,9 @@ export const getDashboardJobs = async (req, res) => {
       offset,
       order,
     });
+
+    // hold_count + active_hold (reason) for the ON HOLD badge and the Hold button
+    await attachActiveHolds(jobs);
 
     res.json({
       meta: {

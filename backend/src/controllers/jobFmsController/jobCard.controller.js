@@ -26,14 +26,13 @@ import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotificati
 import { closeOpenWorkerLogs } from "../../services/jobFms/productionWorkerTimeLog.service.js";
 import { findHandlingCrm, findActiveCrmByUsername } from "../../utils/jobFms/handlingCrm.js";
 import { parseDeliveryInput } from "../../utils/jobFms/deliveryDateInput.js";
-import { closeOpenHoldOnCancel } from "../../services/jobFms/jobHold.service.js";
+import { closeOpenHoldOnCancel, attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 import {
   getOpenStageName,
   recordInitialDeliveryDate,
   recordDeliveryDateChange,
 } from "../../services/jobFms/deliveryDateHistory.service.js";
 
-import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 
 const {
   JobCard, JobItem, ClientApproval, JobAssignment, ActivityLog, ClientDetails,
