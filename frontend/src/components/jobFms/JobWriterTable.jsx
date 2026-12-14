@@ -9,6 +9,9 @@ import JobItemsSidebar from "../../components/jobFms/commonDashboard/JobItemsSid
 import DashboardFilters from "./commonDashboard/DashboardFilters.jsx";
 import { useAuth } from "../../context/AuthContext";
 import { canWriteJobCards } from "../../lib/permissions";
+import HoldBadge from "./hold/HoldBadge.jsx";
+import { HoldDialog, UnholdDialog } from "./hold/HoldDialogs.jsx";
+import { canHoldJob } from "./hold/holdRules.js";
 
 export default function JobWriterTable() {
   const { user } = useAuth();
@@ -19,6 +22,7 @@ export default function JobWriterTable() {
   const [selectedJob, setSelectedJob] = useState(null); // 👈 For modal
   const [showModal, setShowModal] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(null); // store job to cancel
+  const [holdDialog, setHoldDialog] = useState(null); // { job, mode: "hold" | "unhold" }
   const [cancelling, setCancelling] = useState(false);
   const [openActionDropdown, setOpenActionDropdown] = useState(null);
 
@@ -295,6 +299,7 @@ export default function JobWriterTable() {
                 >
                   <td className="border p-2 sticky left-0 bg-white z-20 text-center font-bold text-blue-700">
                     {job.job_no}
+                    <HoldBadge job={job} />
                   </td>
                   <td className="border p-2">
                     {DateTime.fromJSDate(new Date(job.createdAt))
@@ -437,7 +442,8 @@ export default function JobWriterTable() {
                               left: `${openActionDropdown.rect.right - 200}px`,
                             }}
                           >
-                            {canWrite && (
+                            {/* A job on hold cannot be edited — only unheld or cancelled */}
+                            {canWrite && !job.is_on_hold && (
                             <button
                               onClick={() => {
                                 setOpenActionDropdown(null);
@@ -460,15 +466,40 @@ export default function JobWriterTable() {
                             </button>
 
                             {canWrite && (
-                            <button
-                              onClick={() => {
-                                setOpenActionDropdown(null);
-                                setConfirmCancel(job);
-                              }}
-                              className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-yellow-100 hover:text-yellow-700 transition-all flex items-center gap-2"
-                            >
-                              🚫 Cancel
-                            </button>
+                              <button
+                                onClick={() => {
+                                  setOpenActionDropdown(null);
+                                  setConfirmCancel(job);
+                                }}
+                                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-yellow-100 hover:text-yellow-700 transition-all flex items-center gap-2"
+                              >
+                                🚫 Cancel
+                              </button>
+                            )}
+
+
+                            {canWrite && canHoldJob(job) && (
+                              <button
+                                onClick={() => {
+                                  setOpenActionDropdown(null);
+                                  setHoldDialog({ job, mode: "hold" });
+                                }}
+                                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-amber-100 hover:text-amber-700 transition-all flex items-center gap-2"
+                              >
+                                ⏸ Hold
+                              </button>
+                            )}
+
+                            {canWrite && job.is_on_hold && (
+                              <button
+                                onClick={() => {
+                                  setOpenActionDropdown(null);
+                                  setHoldDialog({ job, mode: "unhold" });
+                                }}
+                                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-green-100 hover:text-green-700 transition-all flex items-center gap-2"
+                              >
+                                ▶ Unhold
+                              </button>
                             )}
                           </motion.div>
                         </AnimatePresence>,
@@ -566,6 +597,14 @@ export default function JobWriterTable() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ⏸ Hold / ▶ Unhold dialogs */}
+      {holdDialog?.mode === "hold" && (
+        <HoldDialog job={holdDialog.job} onClose={() => setHoldDialog(null)} onDone={fetchJobs} />
+      )}
+      {holdDialog?.mode === "unhold" && (
+        <UnholdDialog job={holdDialog.job} onClose={() => setHoldDialog(null)} onDone={fetchJobs} />
+      )}
 
       <AnimatePresence>
         {confirmCancel && (
