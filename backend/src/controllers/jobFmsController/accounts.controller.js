@@ -11,6 +11,7 @@
 import { Op } from 'sequelize';
 import db from "../../models/index.js";
 import { advanceStage } from "../../utils/jobFms/stageTracking.js";
+import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 
 const ACCOUNTS_DEPARTMENTS = ["Accounts", "CRM"];
 
@@ -152,6 +153,9 @@ export const getJobsForAccounts = async (req, res) => {
             offset,
             order: [["created_at", "DESC"]],
         });
+
+        // hold_count + active_hold (reason) for the ON HOLD badge and the Hold button
+        await attachActiveHolds(jobs);
 
         return res.json({
             total: filteredTotal,

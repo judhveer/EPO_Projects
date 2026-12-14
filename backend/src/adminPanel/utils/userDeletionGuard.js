@@ -13,6 +13,7 @@
 
 // JobCard.order_handled_by_id and created_by_id ARE real FKs and are checked.
 // DeliveryDateHistory.changed_by_id is a real FK too and is checked.
+// JobHold.held_by_id / unheld_by_id are real FKs too and are checked.
 
 import { Op } from "sequelize";
 import db from "../../models/index.js";
@@ -23,7 +24,7 @@ import db from "../../models/index.js";
  */
 
 export async function getDeletionBlockers(userId, transaction){
-    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount] =
+    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount, holdCount] =
         await Promise.all([
             db.ActivityLog.count({ where: { performed_by_id: userId }, transaction }),
             db.JobProductionStageWorker.count({ where: { worker_id: userId }, transaction }),
@@ -40,6 +41,11 @@ export async function getDeletionBlockers(userId, transaction){
             }),
             // Real FK (ON DELETE RESTRICT): delivery date versions this user set
             db.DeliveryDateHistory.count({ where: { changed_by_id: userId }, transaction }),
+            // Real FKs (ON DELETE RESTRICT): holds this user put on or took off
+            db.JobHold.count({
+                where: { [Op.or]: [{ held_by_id: userId }, { unheld_by_id: userId }] },
+                transaction,
+            }),
         ]);
 
     const blockers = [];
@@ -65,6 +71,10 @@ export async function getDeletionBlockers(userId, transaction){
 
     if (deliveryDateChangeCount > 0) {
         blockers.push(`${deliveryDateChangeCount} delivery date change${deliveryDateChangeCount === 1 ? "" : "s"}`);
+    }
+
+    if (holdCount > 0) {
+        blockers.push(`${holdCount} job hold${holdCount === 1 ? "" : "s"}`);
     }
 
     if (blockers.length === 0) return null;

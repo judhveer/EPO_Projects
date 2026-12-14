@@ -23,6 +23,7 @@ export default function associateJobFmsModels(models) {
     DeliveryAssignment,
     DesignerTransferRequest,
     DeliveryDateHistory,
+    JobHold,
     // ProductionWorkerMaster removed — table dropped, workers are now Users
   } = models;
 
@@ -193,6 +194,27 @@ export default function associateJobFmsModels(models) {
       onUpdate: "CASCADE",
     });
   }
+
+  // 🔗 JobHold (history is kept forever → RESTRICT, never cascade)
+  if (JobHold) {
+    JobCard.hasMany(JobHold, {
+      as: "holds",
+      foreignKey: "job_no",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
+    });
+    JobHold.belongsTo(JobCard, {
+      as: "jobCard",
+      foreignKey: "job_no",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
+    });
+    JobHold.belongsTo(User, { as: "heldBy", foreignKey: "held_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    JobHold.belongsTo(User, { as: "unheldBy", foreignKey: "unheld_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+  }
+
+
+
 
   // 🔗 ActivityLog
   if (ActivityLog) {

@@ -2,7 +2,6 @@ import db from "../../models/index.js";
 import { Op } from "sequelize";
 import { advanceStage } from "../../utils/jobFms/stageTracking.js";
 import { sendMailForFMS } from "../../email/sendMail.js";
-import { DateTime } from "luxon";
 import {
   orderConfirmationTemplate,
   crmJobAssignmentTemplate,
@@ -26,11 +25,14 @@ import {
 import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotification.js";
 import { closeOpenWorkerLogs } from "../../services/jobFms/productionWorkerTimeLog.service.js";
 import { findHandlingCrm, findActiveCrmByUsername } from "../../utils/jobFms/handlingCrm.js";
+import { parseDeliveryInput } from "../../utils/jobFms/deliveryDateInput.js";
+import { closeOpenHoldOnCancel, attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 import {
   getOpenStageName,
   recordInitialDeliveryDate,
   recordDeliveryDateChange,
 } from "../../services/jobFms/deliveryDateHistory.service.js";
+
 
 const {
   JobCard, JobItem, ClientApproval, JobAssignment, ActivityLog, ClientDetails,
@@ -65,17 +67,7 @@ function sanitizeBindingTargets(item) {
   };
 }
 
-// Parses what the job form sends ("YYYY-MM-DDTHH:mm" = IST wall time, no offset),
-// plus ISO strings with an offset/Z, epoch ms and Date objects. Returns a Date or null.
-const parseDeliveryInput = (value) => {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-  let dt;
-  if (typeof value === "number") dt = DateTime.fromMillis(value);
-  else if (typeof value === "string")
-    dt = DateTime.fromISO(value.trim(), { zone: "Asia/Kolkata" });
-  else return null;
-  return dt.isValid ? dt.toJSDate() : null;
-};
+// parseDeliveryInput lives in utils/jobFms/deliveryDateInput.js (shared with unhold).
 
 
 /**
@@ -995,6 +987,9 @@ export const getAllJobCards = async (req, res) => {
       order,
     });
 
+    // hold_count + active_hold (reason) for the ON HOLD badge and the Hold button
+    await attachActiveHolds(jobCards);
+
     res.json({
       total,
       page: parseInt(page),
@@ -1002,7 +997,7 @@ export const getAllJobCards = async (req, res) => {
       data: jobCards,
     });
   } catch (error) {
-    console.error("Error fetchig JobCards: ", error);
+    console.error("Error fetching JobCards: ", error);
     res.status(500).json({
       message: "Internal server error",
       error: error.message,
@@ -1215,6 +1210,8 @@ export const updateJobCard = async (req, res) => {
     "rework_round",
     // set only by the JobCard beforeSave hook when payment becomes Paid
     "paid_at",
+    // changed only by hold / unhold / cancel
+    "is_on_hold",
   ];
   SERVER_OWNED_FIELDS.forEach((f) => delete updates[f]);
 
@@ -2463,8 +2460,15 @@ export const cancelJobCard = async (req, res) => {
       );
     }
 
+
     job.current_stage = "cancelled";
     job.status = "cancelled";
+
+    // A job cancelled while on hold: close its open hold (end_reason "cancelled")
+    if (job.is_on_hold) {
+      await closeOpenHoldOnCancel({ jobNo: job.job_no, userId: req.user.id, transaction: t });
+      job.is_on_hold = false;
+    }
 
     await job.save({ transaction: t });
 

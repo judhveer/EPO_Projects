@@ -18,7 +18,8 @@ import {
 } from "../../email/templates/emailTemplates.js";
 import path from "path";
 
-import { sendPushToUser } from "../../utils/pushNotification.js"
+import { sendPushToUser } from "../../utils/pushNotification.js";
+import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 
 // Get all jobs for Process Coordinator
 export const getAllJobsForProcessCoordinator = async (req, res) => {
@@ -36,6 +37,9 @@ export const getAllJobsForProcessCoordinator = async (req, res) => {
       },
       order: [["createdAt", "DESC"]],
     });
+
+    // hold_count + active_hold (reason) for the ON HOLD badge and the Hold button
+    await attachActiveHolds(jobCards);
 
     res.json({
       total,

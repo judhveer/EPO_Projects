@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import JobItemsSidebar from "../../components/jobFms/commonDashboard/JobItemsSidebar";
 import CreateBillModal from "../../components/jobFms/accounts/CreateBillModal.jsx";
 import UpdatePaymentModal from "../../components/jobFms/accounts/UpdatePaymentModal";
+import HoldBadge from "../../components/jobFms/hold/HoldBadge.jsx";
 
 // ── Constants ────────────────────────────────────────────────────────
 const FILTER_TABS = [
@@ -231,6 +232,7 @@ export default function AccountsDashboard() {
                     {/* Job No */}
                     <td className="border p-2 sticky left-0 bg-inherit group-hover:bg-blue-50 z-20 text-center font-bold text-blue-700">
                       {job.job_no}
+                      <HoldBadge job={job} />
                     </td>
 
                     {/* Client */}

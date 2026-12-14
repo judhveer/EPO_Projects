@@ -24,6 +24,7 @@ import {
 
 import { sendPushToUser } from "../../utils/pushNotification.js";
 import { assertUserCheckedInToWork } from "../../utils/jobFms/workerAttendance.js";
+import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 
 // Get all jobs for Designers
 export const getAllJobsForDesginer = async (req, res) => {
@@ -109,6 +110,9 @@ export const getAllJobsForDesginer = async (req, res) => {
         message: "No jobs found for the designer.",
       });
     }
+
+    // hold_count + active_hold (reason) for the ON HOLD badge and the Hold button
+    await attachActiveHolds(jobCards);
 
     return res.status(200).json({
       total,

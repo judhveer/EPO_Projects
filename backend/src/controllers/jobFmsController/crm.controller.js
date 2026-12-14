@@ -18,6 +18,8 @@ import { rankDesignersForAssignment } from "../../services/jobFms/designerAlloca
 
 import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotification.js";
 
+import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
+
 export const getAllJobsForCRM = async (req, res) => {
   try {
     const total = await JobCard.count({
@@ -64,6 +66,9 @@ export const getAllJobsForCRM = async (req, res) => {
         message: "No jobs found for CRM",
       });
     }
+
+    // hold_count + active_hold (reason) for the ON HOLD badge and the Hold button
+    await attachActiveHolds(jobCards);
 
     return res.status(200).json({
       total,

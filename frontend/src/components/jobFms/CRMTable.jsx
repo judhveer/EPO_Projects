@@ -2,8 +2,15 @@ import React, { useEffect, useState, useRef } from "react";
 import api from "../../lib/api.js";
 import { DateTime } from "luxon";
 import JobItemsSidebar from "./commonDashboard/JobItemsSidebar.jsx";
+import HoldBadge from "./hold/HoldBadge.jsx";
+import HoldActions from "./hold/HoldActions.jsx";
+import { useAuth } from "../../context/AuthContext";
+import { canWriteJobCards } from "../../lib/permissions";
 
 export default function CRMTable({ refresh }) {
+  const { user } = useAuth();
+  // Hold / Unhold buttons only for CRM (the backend checks it too)
+  const canWrite = canWriteJobCards(user);
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -245,6 +252,7 @@ export default function CRMTable({ refresh }) {
                 >
                   <td className="border p-2 sticky left-0 bg-white font-bold text-blue-700 text-center ">
                     {job.job_no}
+                    <HoldBadge job={job} />
                     {job.isRework && (
                       <div className="text-[11px] text-red-800 italic mt-1">
                         {"Redesign"}
@@ -338,7 +346,14 @@ export default function CRMTable({ refresh }) {
 
                   {/* ACTION COLUMN */}
                   <td className="border p-2 sticky right-0 bg-white">
-                    {job.status === "sent_for_approval" && (
+                    {/* Hold / Unhold (any CRM). While on hold the approval steps are hidden. */}
+                    {canWrite && (
+                      <div className="mb-2">
+                        <HoldActions job={job} onDone={fetchJobs} />
+                      </div>
+                    )}
+
+                    {!job.is_on_hold && job.status === "sent_for_approval" && (
                       <button
                         onClick={() => markSentToClient(job.job_no)}
                         className="px-3 py-1 bg-blue-600 text-white rounded text-xs"
@@ -347,7 +362,7 @@ export default function CRMTable({ refresh }) {
                       </button>
                     )}
 
-                    {job.status === "awaiting_client_response" && (
+                    {!job.is_on_hold && job.status === "awaiting_client_response" && (
                       <div className="space-y-2">
                         <select
                           className="border rounded p-1 text-xs w-full text-black"

@@ -13,6 +13,7 @@ import {
   getWorkerStats,
   assignAdditionalWorkers
 } from "../../controllers/jobFmsController/production.controller.js";
+import { blockIfOnHold } from "../../middlewares/jobHoldGuard.js";
 
 const router = express.Router();
 
@@ -45,9 +46,11 @@ router.get("/", getJobsForProduction);
 router.get("/worker-stats", getWorkerStats);   
 router.get("/:job_no/valid-stages", getValidStagesForJob);
 router.get("/:job_no/stage-workers", getStageWorkersForJob);
-router.post("/:job_no/advance-stage", advanceProductionStage);
-router.post("/:job_no/revert-stage", revertProductionStage);
-router.post("/:job_no/mark-delivered", markJobDelivered); // pickup only
+// Production work on a job on hold is blocked. (Delivery override is not
+// guarded: a job Out for Delivery can never be put on hold.)
+router.post("/:job_no/advance-stage", blockIfOnHold(), advanceProductionStage);
+router.post("/:job_no/revert-stage", blockIfOnHold(), revertProductionStage);
+router.post("/:job_no/mark-delivered", blockIfOnHold(), markJobDelivered); // pickup only
 router.post(
   "/:job_no/delivery-assignments/:assignment_id/override",
   safeUpload(
@@ -63,10 +66,11 @@ router.post(
 // (worker absent, forgot to mark done, etc.)
 router.post(
   "/:job_no/worker-assignments/:assignment_id/force-complete",
+  blockIfOnHold(),
   forceCompleteWorkerAssignment,
 );
 
 // Coordinator assigns extra workers to the currently active stage
-router.post("/:job_no/assign-additional-workers", assignAdditionalWorkers);
+router.post("/:job_no/assign-additional-workers", blockIfOnHold(), assignAdditionalWorkers);
 
 export default router;

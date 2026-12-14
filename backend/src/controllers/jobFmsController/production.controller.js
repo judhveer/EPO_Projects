@@ -11,6 +11,7 @@ import { uploadChallanToDrive, uploadMaterialPhotoToDrive } from "../../utils/jo
 import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotification.js";
 import { assertWorkersCheckedIn } from "../../utils/jobFms/workerAttendance.js";
 import { closeOpenWorkerLogs } from "../../services/jobFms/productionWorkerTimeLog.service.js";
+import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
 
 
 
@@ -169,6 +170,9 @@ export const getJobsForProduction = async (req, res) => {
       offset,
       order: [["created_at", "DESC"]],
     });
+
+    // hold_count + active_hold (reason) for the ON HOLD badge and the Hold button
+    await attachActiveHolds(jobCards);
 
     res.json({ total, page: pageNum, limit: limitNum, data: jobCards });
   } catch (error) {
