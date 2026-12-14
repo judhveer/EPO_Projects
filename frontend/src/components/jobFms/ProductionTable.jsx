@@ -6,6 +6,7 @@ import StageChip from "./production/StageChip.jsx";
 import AdvanceStageModal from "./production/AdvanceStageModal.jsx";
 import { useAuth } from "../../context/AuthContext";
 import { canActOnProduction } from "../../lib/permissions";
+import HoldBadge from "./hold/HoldBadge.jsx";
 
 
 const STAGE_PILLS = [
@@ -105,6 +106,8 @@ const JobRow = memo(function JobRow({
           ) : (
             job.job_no
           )}
+          
+          <HoldBadge job={job} />
 
           {job.execution_location === "Out-Bound" && (
             <div className="m-1 text-[9px] text-yellow-300">OutBound</div>

@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { DateTime } from "luxon";
 import { useAuth } from "../../context/AuthContext";
 import { canActAsProcessCoordinator } from "../../lib/permissions";
+import HoldBadge from "./hold/HoldBadge.jsx";
 
 // helper Functions
 
@@ -585,6 +586,7 @@ export default function ProcessCoordinatorTable() {
                 <tr key={job.job_no} className="hover:bg-blue-50">
                   <td className="border p-2 sticky left-0 bg-blue-800 z-40 text-center font-semibold text-white">
                     {job.job_no}
+                    <HoldBadge job={job} />
                   </td>
                   <td className="border p-2">
                     {job.createdAt

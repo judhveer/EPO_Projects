@@ -9,6 +9,7 @@ import Input from "../salesPipeline/Input.jsx";
 import TransferPanel         from "./transferRequests/TransferPanel.jsx";
 import TransferRequestModal  from "./transferRequests/TransferRequestModal.jsx";
 import CancelAndStartModal   from "./transferRequests/CancelAndStartModal.jsx";
+import HoldBadge from "./hold/HoldBadge.jsx";
 
 // Converts a JS Date → "YYYY-MM-DDTHH:mm" for datetime-local input max/min
 function toDateTimeLocalStr(date) {
@@ -142,6 +143,7 @@ const JobRow = memo(function JobRow({
       <td className="border p-1 sm:p-2 sticky left-0 bg-white z-20 text-center font-bold text-blue-700 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.15)]">
         {job.job_no}
         {job.isRework && <div className="text-[11px] text-red-800 italic mt-1">Redesign</div>}
+        <HoldBadge job={job} />
       </td>
 
       {/* Job Created On */}
@@ -909,7 +911,10 @@ export default function DesignerTable({ refresh }) {
             className="border rounded-xl p-4 shadow bg-white space-y-3"
           >
             <div className="flex justify-between items-center">
-              <span className="font-bold text-blue-700">Job #{job.job_no}</span>
+              <div>
+                <span className="font-bold text-blue-700">Job #{job.job_no}</span>
+                <HoldBadge job={job} />
+              </div>
               <span className="text-xs text-gray-500">
                 {new Date(job.createdAt).toLocaleDateString()}
               </span>

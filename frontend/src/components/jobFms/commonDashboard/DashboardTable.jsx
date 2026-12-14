@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import api from "../../../lib/api.js";
 import { motion, AnimatePresence } from "framer-motion";
 import { DateTime } from "luxon";
+import HoldBadge from "../hold/HoldBadge.jsx";
 
 
 const PRODUCTION_STAGE_LABELS = {
@@ -93,6 +94,7 @@ export default function DashboardTable({
                     onClick={() => onSelectJob(job.job_no)}
                   >
                     {job.job_no}
+                    <HoldBadge job={job} />
                     {job.clientApprovals?.[0]?.instance > 1 && (
                       <div className="text-[11px] text-red-800 italic mt-1">
                         {"Redesign"}
