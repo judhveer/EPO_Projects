@@ -268,6 +268,13 @@ export default (sequelize) => {
         comment: "Timestamp when the current production_stage began. Used for stage-duration reports.",
       },
 
+      is_on_hold: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        comment: "True while the job has an open row in jobfms_job_holds. Changed only by hold / unhold / cancel.",
+      },
+
       rework_round: {
         type: DataTypes.SMALLINT.UNSIGNED,
         allowNull: false,
