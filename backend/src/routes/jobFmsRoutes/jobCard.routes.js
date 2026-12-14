@@ -13,6 +13,13 @@ import {
 import { downloadJobCard } from "../../controllers/jobFmsController/jobcardDownload.controller.js";
 import { requireDepartment } from "../../middlewares/authorize.js";
 
+import { blockIfOnHold } from "../../middlewares/jobHoldGuard.js";
+import {
+  holdJobCard,
+  unholdJobCard,
+  getJobHolds,
+} from "../../controllers/jobFmsController/jobHold.controller.js";
+
 const router = express.Router();
 
 
@@ -22,9 +29,18 @@ router.post("/", requireDepartment("CRM"), createJobCard);
 
 router.get("/", getAllJobCards);
 router.get("/:job_no", getJobCardByJobNo);
-router.put("/:job_no", requireDepartment("CRM"), updateJobCard);
+// A job on hold cannot be edited (only unheld or cancelled)
+router.put("/:job_no", requireDepartment("CRM"), blockIfOnHold(), updateJobCard);
 // router.delete("/:job_no", deleteJobCard);
 router.patch("/:job_no/cancel", requireDepartment("CRM"), cancelJobCard);
+
+
+// Hold / unhold: any CRM. Every hold of a job can be read by everyone.
+router.post("/:job_no/hold", requireDepartment("CRM"), holdJobCard);
+router.post("/:job_no/unhold", requireDepartment("CRM"), unholdJobCard);
+router.get("/:job_no/holds", getJobHolds);
+
+
 router.get("/:job_no/form-load", getJobCardForFormLoad);
 router.get("/:job_no/download-card", downloadJobCard);
 
