@@ -10,6 +10,7 @@ const DESIGNER_ACTION = {
   check_out: "Designer Auto-Pause (Check-out)",
   auto_checkout: "Designer Auto-Pause (Auto Check-out)",
   sweep: "Designer Auto-Pause (Safety Sweep)",
+  hold: "Designer Auto-Pause (Job on Hold)",
 };
 
 // trigger -> end_reason written in the production worker time log
@@ -17,6 +18,7 @@ const WORKER_END_REASON = {
   check_out: "auto_paused_checkout",
   auto_checkout: "auto_paused_auto_checkout",
   sweep: "auto_paused_sweep",
+  hold: "auto_paused_hold",
 };
 
 /**
@@ -198,4 +200,104 @@ export async function pauseRunningTimersForUser( userId, { pauseAt = null, trigg
     );
   }
   return result;
+}
+
+
+
+
+
+
+/**
+ * Pauses every running design / production timer of ONE JOB, inside the
+ * caller's transaction (used when a CRM puts the job on hold).
+ * Same bookkeeping as pauseDesignerTimers / pauseWorkerTimers above.
+ *
+ * Lock order (same as the rest of the app): the caller has already locked the
+ * job's designer assignments and the job row; this locks the production worker
+ * rows, then the time logs.
+ *
+ * @param {number} jobNo
+ * @param {{ transaction: object, performedById: string, designerAssignments: object[] }} options
+ *        designerAssignments  the job's in-progress, not-paused JobAssignment rows,
+ *                             already locked by the caller (before the job row)
+ * @returns {Promise<{ designer: number, worker: number }>} how many timers were paused
+ */
+export async function pauseRunningTimersForJob(jobNo, { transaction, performedById, designerAssignments = [] }) {
+  if (!transaction) throw new Error("pauseRunningTimersForJob: a transaction is required.");
+  const now = new Date();
+
+  // ── Designer ──
+  for (const assignment of designerAssignments) {
+    const openLogs = await JobDesignTime.findAll({
+      where: { assignment_id: assignment.id, end_time: null },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    let addedSeconds = 0;
+    for (const log of openLogs) {
+      const start = new Date(log.start_time);
+      const end = resolvePauseTime(now, start, now);
+      const secs = Math.max(0, Math.round((end - start) / 1000));
+      log.end_time = end;
+      log.duration_seconds = secs;
+      await log.save({ transaction });
+      addedSeconds += secs;
+    }
+
+    assignment.designer_duration_seconds =
+      (assignment.designer_duration_seconds || 0) + addedSeconds;
+    assignment.is_paused = true;
+    await assignment.save({ transaction });
+
+    await ActivityLog.create(
+      {
+        job_no: jobNo,
+        performed_by_id: performedById,
+        action: DESIGNER_ACTION.hold,
+        meta: {
+          trigger: "hold",
+          designer_id: assignment.designer_id,
+          paused_at: now.toISOString(),
+          seconds_counted: addedSeconds,
+        },
+      },
+      { transaction },
+    );
+  }
+
+  // ── Production workers ──
+  const running = await JobProductionStageWorker.findAll({
+    where: { job_no: jobNo, status: "in_progress" },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+
+  if (running.length > 0) {
+    const endedByAssignment = await closeOpenWorkerLogs(
+      running.map((a) => a.id),
+      {
+        endAt: (runStart) => resolvePauseTime(now, runStart, now),
+        reason: WORKER_END_REASON.hold,
+        transaction,
+      },
+    );
+
+    for (const assignment of running) {
+      let pausedAt = endedByAssignment.get(assignment.id);
+      if (!pausedAt) {
+        // Legacy row without an open log: approximate the run start.
+        const candidates = [assignment.started_at, assignment.updatedAt]
+          .filter(Boolean)
+          .map((d) => new Date(d));
+        const runStart = candidates.length
+          ? new Date(Math.max(...candidates.map((d) => d.getTime())))
+          : null;
+        pausedAt = resolvePauseTime(now, runStart, now);
+      }
+      await assignment.update({ status: "paused", paused_at: pausedAt }, { transaction });
+    }
+  }
+
+  return { designer: designerAssignments.length, worker: running.length };
 }
