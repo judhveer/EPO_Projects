@@ -1,10 +1,12 @@
 import db from "../models/index.js";
 import { getHoldBlockMessage } from "../services/jobFms/jobHold.service.js";
+import { getDeadlineBlockMessage } from "../services/jobFms/deadlineBlock.service.js";
 
-// While a job is on hold nobody can work on it (approved MIS rule). These
-// helpers find the job number of a request; blockIfOnHold() answers 409 with
-// the hold reason when that job is on hold. Pausing, cancelling, billing,
-// payment and every read stay allowed, so they do not use this guard.
+// While a job is on hold, or blocked because its delivery date passed, nobody
+// can work on it (approved MIS rules). These helpers find the job number of a
+// request; blockIfOnHold() answers 409 with the reason when that job is on hold
+// or blocked. Pausing, cancelling, billing, payment, delivery confirmation and
+// every read stay allowed, so they do not use this guard.
 
 export const jobNoFromParam = (req) => req.params?.job_no;
 export const jobNoFromBody = (req) => req.body?.job_no;
@@ -26,9 +28,14 @@ export function blockIfOnHold(resolveJobNo = jobNoFromParam) {
             // No job found here → let the action answer (400 / 404) itself
             if (jobNo === undefined || jobNo === null || jobNo === "") return next();
 
-            const message = await getHoldBlockMessage(jobNo);
-            if (message) {
-                return res.status(409).json({ message, on_hold: true, status: false, data: null });
+            const holdMessage = await getHoldBlockMessage(jobNo);
+            if (holdMessage) {
+                return res.status(409).json({ message: holdMessage, on_hold: true, status: false, data: null });
+            }
+
+            const deadlineMessage = await getDeadlineBlockMessage(jobNo);
+            if (deadlineMessage) {
+                return res.status(409).json({ message: deadlineMessage, deadline_blocked: true, status: false, data: null });
             }
             return next();
         } catch (err) {
