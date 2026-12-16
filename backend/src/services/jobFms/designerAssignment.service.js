@@ -251,6 +251,10 @@ export async function autoAssignJob({
       return { assigned: false, reason: "job_on_hold" };
     }
 
+    if (job.is_deadline_blocked) {
+      return { assigned: false, reason: "job_deadline_blocked" };
+    }
+
     const { ranked, excluded } = await rankDesignersForAssignment();
     if (!ranked.length) {
       return { assigned: false, reason: "no_designer_available", excluded };
@@ -487,7 +491,12 @@ export async function sweepWaitingJobs() {
 
   try {
     const waiting = await JobCard.findAll({
-      where: { status: "coordinator_review", is_direct_to_production: false, is_on_hold: false },
+      where: {
+        status: "coordinator_review",
+        is_direct_to_production: false,
+        is_on_hold: false,
+        is_deadline_blocked: false,
+      },
       attributes: ["job_no"],
       order: [
         [sequelize.literal("`JobCard`.`task_priority` = 'Urgent'"), "DESC"],
