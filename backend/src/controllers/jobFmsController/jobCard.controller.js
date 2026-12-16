@@ -27,6 +27,7 @@ import { closeOpenWorkerLogs } from "../../services/jobFms/productionWorkerTimeL
 import { findHandlingCrm, findActiveCrmByUsername } from "../../utils/jobFms/handlingCrm.js";
 import { parseDeliveryInput } from "../../utils/jobFms/deliveryDateInput.js";
 import { closeOpenHoldOnCancel, attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
+import { closeOpenDeadlineBlock } from "../../services/jobFms/deadlineBlock.service.js";
 import {
   getOpenStageName,
   recordInitialDeliveryDate,
@@ -1212,6 +1213,8 @@ export const updateJobCard = async (req, res) => {
     "paid_at",
     // changed only by hold / unhold / cancel
     "is_on_hold",
+    // changed only by the deadline sweep / set new date / unhold / cancel
+    "is_deadline_blocked",
   ];
   SERVER_OWNED_FIELDS.forEach((f) => delete updates[f]);
 
@@ -2351,8 +2354,10 @@ export const cancelJobCard = async (req, res) => {
     });
 
     // 4. The job row, locked. Re-check the status: it may have changed since the first read.
+    // is_on_hold / is_deadline_blocked are read here (locked), not from the first read:
+    // the deadline sweep may have blocked the job in between.
     const lockedJob = await JobCard.findByPk(job_no, {
-      attributes: ["job_no", "status"],
+      attributes: ["job_no", "status", "is_on_hold", "is_deadline_blocked"],
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
@@ -2464,10 +2469,25 @@ export const cancelJobCard = async (req, res) => {
     job.current_stage = "cancelled";
     job.status = "cancelled";
 
-    // A job cancelled while on hold: close its open hold (end_reason "cancelled")
-    if (job.is_on_hold) {
+    // A job cancelled while on hold: close its open hold (end_reason "cancelled").
+    // changed(..., true): the first (unlocked) read may hold a stale false, and
+    // Sequelize skips a field set to the value it already has.
+    if (lockedJob.is_on_hold) {
       await closeOpenHoldOnCancel({ jobNo: job.job_no, userId: req.user.id, transaction: t });
       job.is_on_hold = false;
+      job.changed("is_on_hold", true);
+    }
+
+    // A job cancelled while blocked for a passed delivery date: close the block
+    if (lockedJob.is_deadline_blocked) {
+      await closeOpenDeadlineBlock({
+        jobNo: job.job_no,
+        userId: req.user.id,
+        clearType: "cancelled",
+        transaction: t,
+      });
+      job.is_deadline_blocked = false;
+      job.changed("is_deadline_blocked", true);
     }
 
     await job.save({ transaction: t });
