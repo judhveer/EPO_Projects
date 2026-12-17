@@ -10,8 +10,8 @@ import DashboardFilters from "./commonDashboard/DashboardFilters.jsx";
 import { useAuth } from "../../context/AuthContext";
 import { canWriteJobCards } from "../../lib/permissions";
 import HoldBadge from "./hold/HoldBadge.jsx";
-import { HoldDialog, UnholdDialog } from "./hold/HoldDialogs.jsx";
-import { canHoldJob } from "./hold/holdRules.js";
+import { HoldDialog, UnholdDialog, SetNewDateDialog } from "./hold/HoldDialogs.jsx";
+import { canHoldJob, canSetNewDate, isJobLocked } from "./hold/holdRules.js";
 
 export default function JobWriterTable() {
   const { user } = useAuth();
@@ -22,7 +22,7 @@ export default function JobWriterTable() {
   const [selectedJob, setSelectedJob] = useState(null); // 👈 For modal
   const [showModal, setShowModal] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(null); // store job to cancel
-  const [holdDialog, setHoldDialog] = useState(null); // { job, mode: "hold" | "unhold" }
+  const [holdDialog, setHoldDialog] = useState(null); // { job, mode: "hold" | "unhold" | "newDate" }
   const [cancelling, setCancelling] = useState(false);
   const [openActionDropdown, setOpenActionDropdown] = useState(null);
 
@@ -442,8 +442,9 @@ export default function JobWriterTable() {
                               left: `${openActionDropdown.rect.right - 200}px`,
                             }}
                           >
-                            {/* A job on hold cannot be edited — only unheld or cancelled */}
-                            {canWrite && !job.is_on_hold && (
+                            {/* A job on hold or blocked (date passed) cannot be edited —
+                                only unheld / given a new date, or cancelled */}
+                            {canWrite && !isJobLocked(job) && (
                             <button
                               onClick={() => {
                                 setOpenActionDropdown(null);
@@ -477,6 +478,18 @@ export default function JobWriterTable() {
                               </button>
                             )}
 
+
+                            {canWrite && canSetNewDate(job) && (
+                              <button
+                                onClick={() => {
+                                  setOpenActionDropdown(null);
+                                  setHoldDialog({ job, mode: "newDate" });
+                                }}
+                                className="w-full text-left px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 transition-all flex items-center gap-2"
+                              >
+                                📅 Set new date
+                              </button>
+                            )}
 
                             {canWrite && canHoldJob(job) && (
                               <button
@@ -604,6 +617,9 @@ export default function JobWriterTable() {
       )}
       {holdDialog?.mode === "unhold" && (
         <UnholdDialog job={holdDialog.job} onClose={() => setHoldDialog(null)} onDone={fetchJobs} />
+      )}
+      {holdDialog?.mode === "newDate" && (
+        <SetNewDateDialog job={holdDialog.job} onClose={() => setHoldDialog(null)} onDone={fetchJobs} />
       )}
 
       <AnimatePresence>

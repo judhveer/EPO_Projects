@@ -13,6 +13,20 @@ export function canHoldJob(job) {
   return (job.hold_count ?? 0) < MAX_HOLDS_PER_JOB;
 }
 
+/**
+ * Can a CRM use "Set new date" now? Only for a job blocked because its delivery
+ * date passed, and not on hold (a held job gets its new date through Unhold).
+ */
+export function canSetNewDate(job) {
+  if (!job?.is_deadline_blocked || job.is_on_hold) return false;
+  return !NOT_HOLDABLE_STATUS.includes(job.status);
+}
+
+/** A job nobody can work on right now: on hold, or blocked for a passed delivery date. */
+export function isJobLocked(job) {
+  return Boolean(job?.is_on_hold || job?.is_deadline_blocked);
+}
+
 /** Unhold needs a new date when the delivery date has already passed. */
 export function deliveryDatePassed(job) {
   if (!job?.delivery_date) return false;

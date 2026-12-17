@@ -275,6 +275,13 @@ export default (sequelize) => {
         comment: "True while the job has an open row in jobfms_job_holds. Changed only by hold / unhold / cancel.",
       },
 
+      is_deadline_blocked: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        comment: "True while the job has an open row in jobfms_deadline_blocks. Changed only by the deadline sweep / set new date / unhold / cancel.",
+      },
+
       rework_round: {
         type: DataTypes.SMALLINT.UNSIGNED,
         allowNull: false,

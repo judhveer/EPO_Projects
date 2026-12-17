@@ -11,6 +11,7 @@ const DESIGNER_ACTION = {
   auto_checkout: "Designer Auto-Pause (Auto Check-out)",
   sweep: "Designer Auto-Pause (Safety Sweep)",
   hold: "Designer Auto-Pause (Job on Hold)",
+  deadline_block: "Designer Auto-Pause (Delivery Date Passed)",
 };
 
 // trigger -> end_reason written in the production worker time log
@@ -19,6 +20,7 @@ const WORKER_END_REASON = {
   auto_checkout: "auto_paused_auto_checkout",
   sweep: "auto_paused_sweep",
   hold: "auto_paused_hold",
+  deadline_block: "auto_paused_deadline",
 };
 
 /**
@@ -209,7 +211,8 @@ export async function pauseRunningTimersForUser( userId, { pauseAt = null, trigg
 
 /**
  * Pauses every running design / production timer of ONE JOB, inside the
- * caller's transaction (used when a CRM puts the job on hold).
+ * caller's transaction (used when a CRM puts the job on hold, and when the
+ * deadline sweep blocks a job whose delivery date passed).
  * Same bookkeeping as pauseDesignerTimers / pauseWorkerTimers above.
  *
  * Lock order (same as the rest of the app): the caller has already locked the
@@ -217,13 +220,20 @@ export async function pauseRunningTimersForUser( userId, { pauseAt = null, trigg
  * rows, then the time logs.
  *
  * @param {number} jobNo
- * @param {{ transaction: object, performedById: string, designerAssignments: object[] }} options
+ * @param {{ transaction: object, performedById: string|null, designerAssignments: object[], trigger?: "hold"|"deadline_block" }} options
  *        designerAssignments  the job's in-progress, not-paused JobAssignment rows,
  *                             already locked by the caller (before the job row)
+ *        performedById        null when the system pauses (deadline sweep)
  * @returns {Promise<{ designer: number, worker: number }>} how many timers were paused
  */
-export async function pauseRunningTimersForJob(jobNo, { transaction, performedById, designerAssignments = [] }) {
+export async function pauseRunningTimersForJob(
+  jobNo,
+  { transaction, performedById = null, designerAssignments = [], trigger = "hold" },
+) {
   if (!transaction) throw new Error("pauseRunningTimersForJob: a transaction is required.");
+  if (!DESIGNER_ACTION[trigger] || !WORKER_END_REASON[trigger]) {
+    throw new Error(`pauseRunningTimersForJob: unknown trigger "${trigger}".`);
+  }
   const now = new Date();
 
   // ── Designer ──
@@ -254,9 +264,9 @@ export async function pauseRunningTimersForJob(jobNo, { transaction, performedBy
       {
         job_no: jobNo,
         performed_by_id: performedById,
-        action: DESIGNER_ACTION.hold,
+        action: DESIGNER_ACTION[trigger],
         meta: {
-          trigger: "hold",
+          trigger,
           designer_id: assignment.designer_id,
           paused_at: now.toISOString(),
           seconds_counted: addedSeconds,
@@ -278,7 +288,7 @@ export async function pauseRunningTimersForJob(jobNo, { transaction, performedBy
       running.map((a) => a.id),
       {
         endAt: (runStart) => resolvePauseTime(now, runStart, now),
-        reason: WORKER_END_REASON.hold,
+        reason: WORKER_END_REASON[trigger],
         transaction,
       },
     );

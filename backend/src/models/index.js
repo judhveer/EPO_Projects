@@ -47,6 +47,7 @@ import DesignerTransferRequestModel from "./jobFmsModels/DesignerTransferRequest
 import JobProductionWorkerTimeLogModel from "./jobFmsModels/JobProductionWorkerTimeLog.model.js";
 import DeliveryDateHistoryModel from "./jobFmsModels/DeliveryDateHistory.model.js";
 import JobHoldModel from "./jobFmsModels/JobHold.model.js";
+import DeadlineBlockModel from "./jobFmsModels/DeadlineBlock.model.js";
 
 // jobFMS job card accounts models:
 import ItemMasterModel from "./jobFmsModels/AccountsJobItems/ItemMaster.model.js";
@@ -105,6 +106,7 @@ const DesignerTransferRequest = DesignerTransferRequestModel(sequelize);
 const JobProductionWorkerTimeLog = JobProductionWorkerTimeLogModel(sequelize);
 const DeliveryDateHistory = DeliveryDateHistoryModel(sequelize);
 const JobHold = JobHoldModel(sequelize);
+const DeadlineBlock = DeadlineBlockModel(sequelize);
 
 // Job FMS job card accounts Models:
 const ItemMaster = ItemMasterModel(sequelize);
@@ -142,6 +144,7 @@ associateJobFmsModels({
   DesignerTransferRequest,
   DeliveryDateHistory,
   JobHold,
+  DeadlineBlock,
 });
 
 // Associations (ticketId attribute)
@@ -288,6 +291,7 @@ export default {
   JobProductionWorkerTimeLog,
   DeliveryDateHistory,
   JobHold,
+  DeadlineBlock,
 
   // Job FMS job card accounts Models:
   ItemMaster,

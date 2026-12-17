@@ -19,6 +19,10 @@ import {
   unholdJobCard,
   getJobHolds,
 } from "../../controllers/jobFmsController/jobHold.controller.js";
+import {
+  setNewDeliveryDate,
+  getDeadlineBlocks,
+} from "../../controllers/jobFmsController/deadlineBlock.controller.js";
 
 const router = express.Router();
 
@@ -29,7 +33,8 @@ router.post("/", requireDepartment("CRM"), createJobCard);
 
 router.get("/", getAllJobCards);
 router.get("/:job_no", getJobCardByJobNo);
-// A job on hold cannot be edited (only unheld or cancelled)
+// A job on hold, or blocked for a passed delivery date, cannot be edited
+// (only unheld / given a new date, or cancelled)
 router.put("/:job_no", requireDepartment("CRM"), blockIfOnHold(), updateJobCard);
 // router.delete("/:job_no", deleteJobCard);
 router.patch("/:job_no/cancel", requireDepartment("CRM"), cancelJobCard);
@@ -39,6 +44,10 @@ router.patch("/:job_no/cancel", requireDepartment("CRM"), cancelJobCard);
 router.post("/:job_no/hold", requireDepartment("CRM"), holdJobCard);
 router.post("/:job_no/unhold", requireDepartment("CRM"), unholdJobCard);
 router.get("/:job_no/holds", getJobHolds);
+
+// Delivery date passed → job blocked: any CRM sets the new date. Every block can be read by everyone.
+router.post("/:job_no/set-new-delivery-date", requireDepartment("CRM"), setNewDeliveryDate);
+router.get("/:job_no/deadline-blocks", getDeadlineBlocks);
 
 
 router.get("/:job_no/form-load", getJobCardForFormLoad);

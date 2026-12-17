@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import JobItemsSidebar from "./commonDashboard/JobItemsSidebar.jsx";
 import HoldBadge from "./hold/HoldBadge.jsx";
 import HoldActions from "./hold/HoldActions.jsx";
+import { isJobLocked } from "./hold/holdRules.js";
 import { useAuth } from "../../context/AuthContext";
 import { canWriteJobCards } from "../../lib/permissions";
 
@@ -346,14 +347,15 @@ export default function CRMTable({ refresh }) {
 
                   {/* ACTION COLUMN */}
                   <td className="border p-2 sticky right-0 bg-white">
-                    {/* Hold / Unhold (any CRM). While on hold the approval steps are hidden. */}
+                    {/* Hold / Unhold / Set new date (any CRM). While on hold or blocked
+                        (delivery date passed) the approval steps are hidden. */}
                     {canWrite && (
                       <div className="mb-2">
                         <HoldActions job={job} onDone={fetchJobs} />
                       </div>
                     )}
 
-                    {!job.is_on_hold && job.status === "sent_for_approval" && (
+                    {!isJobLocked(job) && job.status === "sent_for_approval" && (
                       <button
                         onClick={() => markSentToClient(job.job_no)}
                         className="px-3 py-1 bg-blue-600 text-white rounded text-xs"
@@ -362,7 +364,7 @@ export default function CRMTable({ refresh }) {
                       </button>
                     )}
 
-                    {!job.is_on_hold && job.status === "awaiting_client_response" && (
+                    {!isJobLocked(job) && job.status === "awaiting_client_response" && (
                       <div className="space-y-2">
                         <select
                           className="border rounded p-1 text-xs w-full text-black"
