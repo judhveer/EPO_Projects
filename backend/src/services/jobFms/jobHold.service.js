@@ -8,6 +8,7 @@ import {
   notifyEstimateChanged,
 } from "./designerAssignment.service.js";
 import { parseDeliveryInput } from "../../utils/jobFms/deliveryDateInput.js";
+import { closeOpenDeadlineBlock } from "./deadlineBlock.service.js";
 import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotification.js";
 
 const { JobCard, JobHold, JobAssignment, ActivityLog, User } = db;
@@ -197,6 +198,8 @@ export async function holdJob({ jobNo, reason, user }) {
  * future date is required; it is saved to the job and to the delivery date
  * history as change_type "unhold". When the date has not passed, no date may
  * be sent (it is changed later through a normal edit).
+ * If the job was also blocked for a passed delivery date (held while blocked),
+ * the new date clears that block too (clear_type "unhold").
  * Running timers are NOT resumed: the designer / workers press Resume.
  *
  * @param {{ jobNo: number, newDeliveryDate?: string|null, user: { id: string, username: string } }} input
@@ -237,9 +240,22 @@ export async function unholdJob({ jobNo, newDeliveryDate = null, user }) {
 
     const stage = await getOpenStageName(jobNo, t);
     const previousDate = job.delivery_date;
+    const wasDeadlineBlocked = Boolean(job.is_deadline_blocked);
 
     if (newDate) {
-      await job.update({ delivery_date: newDate, is_on_hold: false }, { transaction: t });
+      await job.update(
+        { delivery_date: newDate, is_on_hold: false, is_deadline_blocked: false },
+        { transaction: t },
+      );
+      if (wasDeadlineBlocked) {
+        await closeOpenDeadlineBlock({
+          jobNo,
+          userId: user.id,
+          clearType: "unhold",
+          newDeliveryDate: newDate,
+          transaction: t,
+        });
+      }
       await recordDeliveryDateChange({
         job_no: jobNo,
         newDate,
@@ -286,6 +302,7 @@ export async function unholdJob({ jobNo, newDeliveryDate = null, user }) {
           hold_no: hold?.hold_no ?? null,
           previous_delivery_date: newDate ? previousDate : undefined,
           new_delivery_date: newDate ? newDate.toISOString() : undefined,
+          deadline_block_cleared: wasDeadlineBlocked && newDate ? true : undefined,
         },
       },
       { transaction: t },
