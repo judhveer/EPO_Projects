@@ -117,6 +117,11 @@ export function UnholdDialog({ job, onClose, onDone }) {
           <span className="font-semibold">On hold:</span> {job.active_hold.reason}
         </p>
       )}
+      {job.is_deadline_blocked && (
+        <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-800">
+          This job is also blocked because its delivery date passed. The new date below clears that too.
+        </p>
+      )}
       <p className="mb-2 text-sm text-gray-600">
         Work can continue after this. Timers do not restart by themselves — the designer or
         workers press Resume.
@@ -146,6 +151,86 @@ export function UnholdDialog({ job, onClose, onDone }) {
           className="rounded bg-green-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving ? "Unholding…" : "▶ Unhold"}
+        </button>
+      </div>
+    </DialogShell>
+  );
+}
+
+
+
+
+/**
+ * "📅 Set new date" for a job blocked because its delivery date passed.
+ * Saved as a forced date update (not an edit), and the block is cleared.
+ */
+export function SetNewDateDialog({ job, onClose, onDone }) {
+  const [newDate, setNewDate] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const valid = Boolean(newDate) && new Date(newDate).getTime() > Date.now();
+  const missed = job.delivery_date
+    ? new Date(job.delivery_date).toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null;
+
+  const submit = async () => {
+    if (!valid || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api.post(`/api/fms/jobcards/${job.job_no}/set-new-delivery-date`, {
+        new_delivery_date: newDate,
+      });
+      onDone?.();
+      onClose();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not set the new delivery date.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <DialogShell title={`New delivery date for Job #${job.job_no}`} onClose={onClose}>
+      <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-800">
+        <span className="font-semibold">Delivery date passed{missed ? `: ${missed}` : ""}.</span>{" "}
+        Nobody can work on this job until you confirm with the client and set a new date.
+      </p>
+      <p className="mb-2 text-sm text-gray-600">
+        This is not counted as a job card edit. Timers do not restart by themselves — the
+        designer or workers press Resume.
+      </p>
+      <label className="block text-sm">
+        <span className="font-semibold">New delivery date:</span>
+        <input
+          type="datetime-local"
+          autoFocus
+          min={nowLocalInput()}
+          value={newDate}
+          onChange={(e) => setNewDate(e.target.value)}
+          className="mt-1 w-full rounded border p-2 text-sm"
+        />
+      </label>
+      {newDate && !valid && (
+        <div className="mt-1 text-xs text-red-600">The new date must be in the future.</div>
+      )}
+      {error && <div className="mt-2 rounded bg-red-50 p-2 text-sm text-red-700">{error}</div>}
+      <div className="mt-4 flex justify-end gap-2">
+        <button onClick={onClose} className="rounded px-3 py-1.5 text-sm hover:bg-gray-100">
+          Cancel
+        </button>
+        <button
+          onClick={submit}
+          disabled={!valid || saving}
+          className="rounded bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "📅 Set new date"}
         </button>
       </div>
     </DialogShell>
