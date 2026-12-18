@@ -13,6 +13,7 @@ export default function DashboardFilters({ filters, setFilters, resetPage, crmUs
     payment_status: "",
     status: "",
     is_direct_to_production: "",
+    job_lock: "",
     delivery_range: "",
     delivery_from: "",
     delivery_to: "",
@@ -139,6 +140,18 @@ export default function DashboardFilters({ filters, setFilters, resetPage, crmUs
         </optgroup>
       </select>
 
+
+      {/* HOLD / BLOCKED — a job both held and blocked shows in both */}
+      <select
+        value={filters.job_lock || ""}
+        onChange={(e) => update("job_lock", e.target.value)}
+        className="border rounded px-2 py-1 text-xs"
+      >
+        <option value="">Hold / Blocked</option>
+        <option value="on_hold">⏸ On Hold</option>
+        <option value="deadline_blocked">⛔ Date Passed (Blocked)</option>
+        <option value="locked">On Hold or Blocked (work stopped)</option>
+      </select>
 
       {/* DIRECT TO PRODUCTION */}
       <select

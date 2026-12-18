@@ -903,6 +903,22 @@ const buildWhereClause = (query) => {
     };
   }
 
+
+  // HOLD / BLOCKED filter (job_lock). A job both held and blocked matches both.
+  //   on_hold          — is_on_hold
+  //   deadline_blocked — blocked because its delivery date passed
+  //   locked           — either of the two (work is stopped)
+  // Unknown values are ignored. Added with Op.and so it never replaces the
+  // search's Op.or above.
+  const jobLockWhere = {
+    on_hold: { is_on_hold: true },
+    deadline_blocked: { is_deadline_blocked: true },
+    locked: { [Op.or]: [{ is_on_hold: true }, { is_deadline_blocked: true }] },
+  }[query.job_lock];
+  if (jobLockWhere) {
+    where[Op.and] = [...(where[Op.and] || []), jobLockWhere];
+  }
+
   if (query.delivery_from || query.delivery_to) {
     where.delivery_date = {};
 
