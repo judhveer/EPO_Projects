@@ -360,7 +360,8 @@ export default function CRMTable({ refresh }) {
                       </div>
                     )}
 
-                    {!isJobLocked(job) && job.status === "sent_for_approval" && (
+                    {/* Approval steps: CRM only (backend checks it too) */}
+                    {canWrite && !isJobLocked(job) && job.status === "sent_for_approval" && (
                       <button
                         onClick={() => markSentToClient(job.job_no)}
                         className="px-3 py-1 bg-blue-600 text-white rounded text-xs"
@@ -369,7 +370,7 @@ export default function CRMTable({ refresh }) {
                       </button>
                     )}
 
-                    {!isJobLocked(job) && job.status === "awaiting_client_response" && (
+                    {canWrite && !isJobLocked(job) && job.status === "awaiting_client_response" && (
                       <div className="space-y-2">
                         <select
                           className="border rounded p-1 text-xs w-full text-black"
