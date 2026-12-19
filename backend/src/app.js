@@ -74,6 +74,7 @@ import itemMasterRoutes from "./routes/jobFmsRoutes/itemMaster.routes.js";
 import processCoordinatorRoutes from "./routes/jobFmsRoutes/processCoordinator.routes.js";
 import designerRoutes from "./routes/jobFmsRoutes/designer.routes.js";
 import crmJobsRoutes from "./routes/jobFmsRoutes/crmJobs.routes.js";
+import redesignAppealRoutes from "./routes/jobFmsRoutes/redesignAppeal.routes.js";
 import commonDashboardRoutes from "./routes/jobFmsRoutes/commonDashboard.routes.js"
 import productionDashboardRoutes from "./routes/jobFmsRoutes/production.routes.js";
 import outboundRoutes from "./routes/jobFmsRoutes/outbound.routes.js";
@@ -252,6 +253,12 @@ app.use("/api/fms/crm",
   authenticate,
   // requirePermission('fms.crm.view'),
   crmJobsRoutes
+);
+
+// Redesign "designer mistake" appeals (designer files, Boss decides)
+app.use("/api/fms/redesign-appeals",
+  authenticate,
+  redesignAppealRoutes
 );
 
 app.use("/api/fms/common-dashboard", 
