@@ -48,6 +48,7 @@ import JobFmsLayout from "./components/jobFms/Layout.jsx";
 import JobWriterDashboard from "./pages/jobFms/JobWriterDashboard.jsx";
 import ProcessCoordinatorDashboard from "./pages/jobFms/ProcessCoordinatorDashboard.jsx";
 import DesignerDashboard from "./pages/jobFms/DesignerDashboard.jsx";
+import RedesignAppealsPage from "./pages/jobFms/RedesignAppealsPage.jsx";
 import CrmDashboard from "./pages/jobFms/CrmDashboard.jsx";
 import CommonDashboard from "./pages/jobFms/CommonDashboard.jsx";
 import ProductionDashboard from "./pages/jobFms/ProductionDashboard.jsx"
@@ -361,6 +362,12 @@ export default function App() {
             <Route
               path="common"
               element={<CommonDashboard />}
+            />
+
+            {/* Sir (BOSS role) only — the page itself shows "Not Authorized" to anyone else */}
+            <Route
+              path="redesign-appeals"
+              element={<RedesignAppealsPage />}
             />
 
             <Route
