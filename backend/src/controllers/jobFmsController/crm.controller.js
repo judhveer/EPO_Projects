@@ -19,6 +19,8 @@ import { rankDesignersForAssignment } from "../../services/jobFms/designerAlloca
 import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotification.js";
 
 import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
+import { REDESIGN_REASONS } from "../../models/jobFmsModels/ClientApproval.model.js";
+import { APPEAL_WINDOW_DAYS } from "../../services/jobFms/redesignAppeal.service.js";
 
 export const getAllJobsForCRM = async (req, res) => {
   try {
@@ -427,6 +429,9 @@ const fmtIST = (d) =>
 export const clientChanges = async (req, res) => {
   const { job_no } = req.params;
   const feedback = typeof req.body?.client_feedback === "string" ? req.body.client_feedback.trim() : "";
+  // Approved MIS rule: the CRM must choose why the redesign is needed.
+  // Only "designer_mistake" gives the designer a minus (the designer can appeal it).
+  const redesignReason = req.body?.redesign_reason;
 
   if (!job_no) {
     return res.status(400).json({ message: "Job number is required" });
@@ -434,6 +439,12 @@ export const clientChanges = async (req, res) => {
 
   if (!feedback) {
     return res.status(400).json({ message: "Client feedback is required" });
+  }
+
+  if (!REDESIGN_REASONS.includes(redesignReason)) {
+    return res.status(400).json({
+      message: "Please choose the reason: client gave new changes, or a designer mistake.",
+    });
   }
   
   const t = await db.sequelize.transaction();
@@ -495,11 +506,26 @@ export const clientChanges = async (req, res) => {
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
-    if (approval) {
-      await approval.update({ status: "changes_requested", client_feedback: feedback }, { transaction: t });
-    } else {
-      console.warn(`No pending ClientApproval for job ${job_no}`);
+    // The reason is saved on this round, so the round must exist.
+    if (!approval) {
+      await t.rollback();
+      return res.status(409).json({
+        message: `No pending client approval round found for Job #${job_no}. Please contact the admin.`,
+      });
     }
+    const markedAt = new Date();
+    await approval.update(
+      {
+        status: "changes_requested",
+        client_feedback: feedback,
+        redesign_reason: redesignReason,
+        // The designer who made this round's design gets the minus for a designer mistake
+        redesign_designer_id: previous.designer_id,
+        redesign_marked_by_id: req.user.id,
+        redesign_marked_at: markedAt,
+      },
+      { transaction: t },
+    );
 
     // Redesign estimate: 50% / +4h rule, capped at delivery.
     // Delivery already passed (or the rule fails) → the estimate is the delivery date itself,
@@ -565,6 +591,9 @@ export const clientChanges = async (req, res) => {
         performed_by_id: req.user?.id || null,
         meta: {
           client_feedback: feedback,
+          redesign_reason: redesignReason,
+          redesign_designer_id: previous.designer_id,
+          client_approval_id: approval.id,
           new_assignment_id: newAssignment.id,
           instance,
           previous_designer_id: previous.designer_id,
@@ -605,12 +634,24 @@ export const clientChanges = async (req, res) => {
       );
 
       const redesignUser = designer && designer.isActive !== false ? designer : null;
+      const isMistake = redesignReason === "designer_mistake";
+      const mistakeNote = ` The CRM marked this as a designer mistake. You can appeal it to Sir within ${APPEAL_WINDOW_DAYS} days from your dashboard.`;
       if (redesignUser) {
         push(
           redesignUser.id,
           "Job Reassigned for Redesign",
           `Client has requested changes for Job #${job_no} · ${job.client_name}. Please review the feedback and update the design.` +
-            (estimated ? ` Estimated completion: ${fmtIST(estimated)}.` : ""),
+            (estimated ? ` Estimated completion: ${fmtIST(estimated)}.` : "") +
+            (isMistake && redesignUser.id === previous.designer_id ? mistakeNote : ""),
+          "/job-fms/designer",
+        );
+      }
+      // The redesign went to another designer: still tell the designer who got the mistake
+      if (isMistake && redesignUser?.id !== previous.designer_id) {
+        push(
+          previous.designer_id,
+          `Job #${job_no}: marked as a designer mistake`,
+          `Client has requested changes for Job #${job_no} · ${job.client_name}.` + mistakeNote,
           "/job-fms/designer",
         );
       }

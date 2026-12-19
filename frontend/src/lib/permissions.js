@@ -123,3 +123,16 @@ export function canActOnProduction(user) {
 export function canActAsProcessCoordinator(user) {
     return user?.department === "Process Coordinator";
 }
+
+
+
+// Only Sir (BOSS role) decides redesign appeals — ADMIN does not.
+// Must match requireRole("BOSS") on the backend.
+export function isBoss(user) {
+    return user?.role === "BOSS";
+}
+
+// Only Designer-department users see and appeal their own "designer mistake" redesigns.
+export function isDesigner(user) {
+    return user?.department === "Designer";
+}

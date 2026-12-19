@@ -46,3 +46,22 @@ export function requireDepartment(...departments) {
         });
     };
 }
+
+
+
+
+// Allows only active users with one of the given roles (e.g. "BOSS").
+// Used where the approved rules name one person ("only sir decides appeals").
+export function requireRole(...roles) {
+    const allowed = new Set(roles);
+    return (req, res, next) => {
+        if (req.user?.isActive && allowed.has(req.user.role)) {
+            return next();
+        }
+        return res.status(403).json({
+            message: `Only ${roles.join(" / ")} can do this.`,
+            status: false,
+            data: null
+        });
+    };
+}

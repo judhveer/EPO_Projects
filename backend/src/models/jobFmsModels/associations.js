@@ -25,6 +25,7 @@ export default function associateJobFmsModels(models) {
     DeliveryDateHistory,
     JobHold,
     DeadlineBlock,
+    RedesignAppeal,
     // ProductionWorkerMaster removed — table dropped, workers are now Users
   } = models;
 
@@ -137,6 +138,28 @@ export default function associateJobFmsModels(models) {
       as: "handledBy",
       foreignKey: "handled_by_id",
     });
+    // Redesign reason (designer who gets the minus, CRM who chose the reason)
+    ClientApproval.belongsTo(User, { as: "redesignDesigner", foreignKey: "redesign_designer_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    ClientApproval.belongsTo(User, { as: "redesignMarkedBy", foreignKey: "redesign_marked_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+  }
+
+  // 🔗 RedesignAppeal (history is kept forever → RESTRICT, never cascade)
+  if (RedesignAppeal) {
+    ClientApproval.hasOne(RedesignAppeal, {
+      as: "appeal",
+      foreignKey: "client_approval_id",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
+    });
+    RedesignAppeal.belongsTo(ClientApproval, {
+      as: "clientApproval",
+      foreignKey: "client_approval_id",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
+    });
+    RedesignAppeal.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    RedesignAppeal.belongsTo(User, { as: "designer", foreignKey: "designer_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    RedesignAppeal.belongsTo(User, { as: "decidedBy", foreignKey: "decided_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
   }
 
   // 🔗 ProductionRecord

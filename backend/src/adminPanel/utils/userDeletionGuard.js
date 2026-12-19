@@ -15,6 +15,8 @@
 // DeliveryDateHistory.changed_by_id is a real FK too and is checked.
 // JobHold.held_by_id / unheld_by_id are real FKs too and are checked.
 // DeadlineBlock.cleared_by_id is a real FK too and is checked.
+// ClientApproval.redesign_designer_id / redesign_marked_by_id and
+// RedesignAppeal.designer_id / decided_by_id are real FKs too and are checked.
 
 import { Op } from "sequelize";
 import db from "../../models/index.js";
@@ -25,7 +27,7 @@ import db from "../../models/index.js";
  */
 
 export async function getDeletionBlockers(userId, transaction){
-    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount, holdCount, deadlineBlockCount] =
+    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount, holdCount, deadlineBlockCount, redesignReasonCount, redesignAppealCount] =
         await Promise.all([
             db.ActivityLog.count({ where: { performed_by_id: userId }, transaction }),
             db.JobProductionStageWorker.count({ where: { worker_id: userId }, transaction }),
@@ -49,6 +51,16 @@ export async function getDeletionBlockers(userId, transaction){
             }),
             // Real FK (ON DELETE RESTRICT): deadline blocks this user cleared
             db.DeadlineBlock.count({ where: { cleared_by_id: userId }, transaction }),
+            // Real FKs (ON DELETE RESTRICT): redesign reasons this user got or chose
+            db.ClientApproval.count({
+                where: { [Op.or]: [{ redesign_designer_id: userId }, { redesign_marked_by_id: userId }] },
+                transaction,
+            }),
+            // Real FKs (ON DELETE RESTRICT): redesign appeals this user filed or decided
+            db.RedesignAppeal.count({
+                where: { [Op.or]: [{ designer_id: userId }, { decided_by_id: userId }] },
+                transaction,
+            }),
         ]);
 
     const blockers = [];
@@ -82,6 +94,14 @@ export async function getDeletionBlockers(userId, transaction){
 
     if (deadlineBlockCount > 0) {
         blockers.push(`${deadlineBlockCount} deadline block${deadlineBlockCount === 1 ? "" : "s"} cleared`);
+    }
+
+    if (redesignReasonCount > 0) {
+        blockers.push(`${redesignReasonCount} redesign reason${redesignReasonCount === 1 ? "" : "s"}`);
+    }
+
+    if (redesignAppealCount > 0) {
+        blockers.push(`${redesignAppealCount} redesign appeal${redesignAppealCount === 1 ? "" : "s"}`);
     }
 
     if (blockers.length === 0) return null;

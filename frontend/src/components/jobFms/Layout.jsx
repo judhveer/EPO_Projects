@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useCan } from "../../components/Permission.jsx";
+import { useAuth } from "../../context/AuthContext";
+import { isBoss } from "../../lib/permissions";
 
 // Utility for styling active/inactive nav links
 const navClass = ({ isActive }) =>
@@ -23,12 +25,19 @@ const JOB_FMS_TABS = [
   { key: "accounts", label: "Accounts Dashboard", to: "/job-fms/accounts", perm: "jobfms.accounts.view", },
 ];
 
+// Tabs shown only to Sir (BOSS role) — ADMIN does not see them
+const BOSS_TABS = [
+  { key: "redesign-appeals", label: "Redesign Appeals", to: "/job-fms/redesign-appeals" },
+];
+
 export default function JobFmsLayout() {
   const [open, setOpen] = useState(false);
 
-  const visibleTabs = JOB_FMS_TABS.filter(tab =>
+  const { user } = useAuth();
+  const permittedTabs = JOB_FMS_TABS.filter(tab =>
     useCan(tab.perm)
   );
+  const visibleTabs = isBoss(user) ? [...permittedTabs, ...BOSS_TABS] : permittedTabs;
 
   const handleLinkClick = () => setOpen(false);
 
