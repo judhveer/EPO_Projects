@@ -118,6 +118,10 @@ export default function CRMTable({ refresh }) {
       }
 
       if (state.decision === "client_changes") {
+        if (!state.redesign_reason) {
+          alert("Please choose the reason for the redesign");
+          return;
+        }
         if (!state.feedback?.trim()) {
           alert("Please enter client instructions");
           return;
@@ -125,6 +129,7 @@ export default function CRMTable({ refresh }) {
 
         await api.patch(`/api/fms/crm/${job.job_no}/client-changes`, {
           client_feedback: state.feedback,
+          redesign_reason: state.redesign_reason,
         });
         showPopup(
           "Client changes recorded. Job reassigned to the same designer for redesign.",
@@ -135,7 +140,7 @@ export default function CRMTable({ refresh }) {
       fetchJobs();
     } catch (err) {
       console.error(err);
-      setErr("Action failed. Please try again.");
+      setErr(err.response?.data?.message || "Action failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -375,6 +380,7 @@ export default function CRMTable({ refresh }) {
                               [job.job_no]: {
                                 decision: e.target.value,
                                 feedback: "",
+                                redesign_reason: "",
                               },
                             }))
                           }
@@ -383,6 +389,34 @@ export default function CRMTable({ refresh }) {
                           <option value="approved">Approved</option>
                           <option value="client_changes">Client Changes</option>
                         </select>
+
+                        {/* Why is the redesign needed? Only "Designer mistake" gives the
+                            designer a minus (the designer can appeal it to Sir). */}
+                        {actionState[job.job_no]?.decision === "client_changes" && (
+                          <div className="space-y-1 rounded border border-gray-200 p-1.5 text-left text-xs text-black">
+                            <div className="font-semibold">Reason for redesign:</div>
+                            {[
+                              { value: "client_changes", label: "🔄 Client gave new changes" },
+                              { value: "designer_mistake", label: "⚠️ Designer mistake" },
+                            ].map((opt) => (
+                              <label key={opt.value} className="flex cursor-pointer items-center gap-1.5">
+                                <input
+                                  type="radio"
+                                  name={`redesign-reason-${job.job_no}`}
+                                  value={opt.value}
+                                  checked={actionState[job.job_no]?.redesign_reason === opt.value}
+                                  onChange={() =>
+                                    setActionState((prev) => ({
+                                      ...prev,
+                                      [job.job_no]: { ...prev[job.job_no], redesign_reason: opt.value },
+                                    }))
+                                  }
+                                />
+                                {opt.label}
+                              </label>
+                            ))}
+                          </div>
+                        )}
 
                         {actionState[job.job_no]?.decision ===
                           "client_changes" && (
