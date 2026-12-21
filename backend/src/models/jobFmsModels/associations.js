@@ -26,6 +26,7 @@ export default function associateJobFmsModels(models) {
     JobHold,
     DeadlineBlock,
     RedesignAppeal,
+    ClientCollection,
     // ProductionWorkerMaster removed — table dropped, workers are now Users
   } = models;
 
@@ -160,6 +161,18 @@ export default function associateJobFmsModels(models) {
     RedesignAppeal.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
     RedesignAppeal.belongsTo(User, { as: "designer", foreignKey: "designer_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
     RedesignAppeal.belongsTo(User, { as: "decidedBy", foreignKey: "decided_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+  }
+
+  // 🔗 ClientCollection (history is kept forever → RESTRICT, never cascade)
+  if (ClientCollection) {
+    JobCard.hasMany(ClientCollection, {
+      as: "clientCollections",
+      foreignKey: "job_no",
+      onDelete: "RESTRICT",
+      onUpdate: "CASCADE",
+    });
+    ClientCollection.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    ClientCollection.belongsTo(User, { as: "recordedBy", foreignKey: "recorded_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
   }
 
   // 🔗 ProductionRecord
