@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import api from "../../../lib/api.js";
 import StageChip from "./StageChip.jsx";
 import WorkerSelect from "./WorkerSelect.jsx";
+import { normalizeIndianMobile } from "../../../utils/indianMobile.js";
 
 const STAGES_REQUIRING_WORKERS = [
   "printing",
@@ -85,6 +86,9 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
   const [action, setAction] = useState(null);
   const [workerIds, setWorkerIds] = useState([]);
   const [remarks, setRemarks] = useState("");
+  // Client collects at Ready to Dispatch: receiver name + 10-digit mobile are required
+  const [receiverName, setReceiverName] = useState("");
+  const [receiverPhone, setReceiverPhone] = useState("");
   const [existingWorkers, setExistingWorkers] = useState({});
   const [acknowledgedIncomplete, setAcknowledgedIncomplete] = useState(false);
 
@@ -150,6 +154,8 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
       setAction(newAction);
       setError(null);
       setRemarks("");
+      setReceiverName("");
+      setReceiverPhone("");
       setAcknowledgedIncomplete(false);
       setAssigningMore(false);      
       setAdditionalWorkerIds([]); 
@@ -289,6 +295,17 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
       setError("Remarks are required for revert.");
       return;
     }
+    const isCollection = action.type === "deliver" || action.type === "deliver_direct";
+    const cleanName = receiverName.trim().replace(/\s+/g, " ");
+    const cleanPhone = normalizeIndianMobile(receiverPhone);
+    if (isCollection && (cleanName.length < 2 || cleanName.length > 100)) {
+      setError("Receiver name is required (2 to 100 characters).");
+      return;
+    }
+    if (isCollection && !cleanPhone) {
+      setError("Enter a valid 10-digit Indian mobile number for the receiver.");
+      return;
+    }
     setSubmitting(true);
     try {
       let url, body;
@@ -306,12 +323,15 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
           worker_ids: requiresWorkers ? workerIds : [],
           remarks: remarks.trim(),
         };
-      } else if (action.type === "deliver_direct") {
-        url = `/api/fms/production/${job.job_no}/mark-delivered`;
-        body = { client_pickup: true, ...(remarks.trim() ? { remarks: remarks.trim() } : {}) };
       } else {
+        // "deliver" (pickup) and "deliver_direct" (shipment, client collected):
+        // both only at Ready to Dispatch, with the receiver's name + mobile
         url = `/api/fms/production/${job.job_no}/mark-delivered`;
-        body = remarks.trim() ? { remarks: remarks.trim() } : {};
+        body = {
+          receiver_name: cleanName,
+          receiver_phone: cleanPhone,
+          ...(remarks.trim() ? { remarks: remarks.trim() } : {}),
+        };
       }
       await api.post(url, body);
       onSuccess?.();
@@ -873,7 +893,8 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
                   </div>
                 )}
 
-                {opts?.can_direct_deliver && (
+                {/* Shipment job at Ready to Dispatch: the client collected it (name + mobile required) */}
+                {!readOnly && opts?.can_direct_deliver && (
                   <div className="mb-4">
                     <button
                       onClick={() => handleActionSelect({ type: "deliver_direct" })}
@@ -883,9 +904,9 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
                           : "bg-white text-green-700 border-green-600 hover:bg-green-50"
                       }`}
                     >
-                      ✅ Mark as Delivered
+                      📦 Client Collected
                       <span className="block text-[10px] opacity-60 mt-0.5">
-                          (Client Collected in Person)
+                          (We were to deliver — the client took it from here)
                       </span>
                     </button>
                   </div>
@@ -928,16 +949,45 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
                 {action && (
                   <div className="border-t pt-4 mt-2 space-y-4">
                     
-                    {action.type === "deliver_direct" &&
-                      opts?.current_production_stage === "out_for_delivery" &&
-                      opts?.delivery_assignments?.some((d) => d.status === "pending") && (
-                        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs p-2 rounded">
-                          ⚠️{" "}
-                          {opts.delivery_assignments.filter((d) => d.status === "pending").length}{" "}
-                          pending delivery assignment(s) will be closed and the delivery
-                          worker(s) will be notified that no delivery is needed.
+                    {/* Client collects in person: who took it (required) */}
+                    {(action.type === "deliver" || action.type === "deliver_direct") && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-700 mb-1">
+                            Receiver Name <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={receiverName}
+                            onChange={(e) => setReceiverName(e.target.value)}
+                            maxLength={100}
+                            placeholder="Who collected it"
+                            disabled={submitting}
+                            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                          />
                         </div>
-                      )}
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-700 mb-1">
+                            Receiver Mobile <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            value={receiverPhone}
+                            onChange={(e) => setReceiverPhone(e.target.value)}
+                            maxLength={16}
+                            placeholder="10-digit mobile"
+                            disabled={submitting}
+                            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                          />
+                          {receiverPhone.trim() && !normalizeIndianMobile(receiverPhone) && (
+                            <div className="mt-1 text-xs text-red-600">
+                              Enter a 10-digit Indian mobile (starts with 6, 7, 8 or 9).
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {requiresWorkers && (
                       <div>
@@ -1014,6 +1064,8 @@ export default function AdvanceStageModal({ job, onClose, onSuccess, readOnly = 
                           setAction(null);
                           setError(null);
                           setRemarks("");
+                          setReceiverName("");
+                          setReceiverPhone("");
                           setWorkerIds([]);
                           setAcknowledgedIncomplete(false);
                         }}

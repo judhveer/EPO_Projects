@@ -4,7 +4,8 @@ import { DataTypes } from "sequelize";
 //   date_set  — the CRM set a new delivery date ("Set new date")
 //   unhold    — the job was on hold too, and the CRM unheld it with a new date
 //   cancelled — the job was cancelled while blocked
-export const DEADLINE_BLOCK_CLEAR_TYPES = ["date_set", "unhold", "cancelled"];
+//   delivered — the client collected the job at Ready to Dispatch while blocked
+export const DEADLINE_BLOCK_CLEAR_TYPES = ["date_set", "unhold", "cancelled", "delivered"];
 
 /**
  * Every time a job is blocked because its delivery date passed (approved MIS
@@ -76,7 +77,7 @@ export default (sequelize) => {
       new_delivery_date: {
         type: DataTypes.DATE,
         allowNull: true,
-        comment: "New delivery date that cleared the block (NULL when cancelled).",
+        comment: "New delivery date that cleared the block (NULL when cancelled or delivered).",
       },
     },
     {

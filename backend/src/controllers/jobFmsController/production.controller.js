@@ -12,6 +12,9 @@ import { sendPushToUser, sendPushToDepartment } from "../../utils/pushNotificati
 import { assertWorkersCheckedIn } from "../../utils/jobFms/workerAttendance.js";
 import { closeOpenWorkerLogs } from "../../services/jobFms/productionWorkerTimeLog.service.js";
 import { attachActiveHolds } from "../../services/jobFms/jobHold.service.js";
+import { closeOpenDeadlineBlock } from "../../services/jobFms/deadlineBlock.service.js";
+import { findHandlingCrm } from "../../utils/jobFms/handlingCrm.js";
+import { normalizeIndianMobile } from "../../utils/jobFms/indianMobile.js";
 
 
 
@@ -192,7 +195,7 @@ export const getValidStagesForJob = async (req, res) => {
     const { job_no } = req.params;
 
     const job = await JobCard.findByPk(job_no, {
-      attributes: ["job_no", "status", "production_stage", "delivery_location"],
+      attributes: ["job_no", "status", "production_stage", "delivery_location", "is_on_hold"],
     });
 
     if (!job) return res.status(404).json({ message: "Job not found" });
@@ -271,15 +274,19 @@ export const getValidStagesForJob = async (req, res) => {
       delivery_mode: isPickup ? "pickup" : isShipment ? "shipment" : "unknown",
       forward_stages: forward.map((s) => ({ value: s, label: STAGE_LABELS[s] })),
       reverse_stages: reverse.map((s) => ({ value: s, label: STAGE_LABELS[s] })),
+      // Client collects at Ready to Dispatch only (receiver name + phone required).
+      // Out for Delivery is closed only by the delivery person or an override.
       can_mark_delivered:
         job.status === "in_production" &&
+        !job.is_on_hold &&
         isPickup &&
         job.production_stage === "ready_to_dispatch",
       delivery_assignments: deliveryAssignments,
       can_direct_deliver:
         job.status === "in_production" &&
+        !job.is_on_hold &&
         isShipment &&
-        ["ready_to_dispatch", "out_for_delivery"].includes(job.production_stage),
+        job.production_stage === "ready_to_dispatch",
       delivery_assignments: deliveryAssignments,
       // NEW field — worker completion summary for current stage
       stage_worker_summary: stageWorkerSummary,
@@ -1062,27 +1069,45 @@ export const revertProductionStage = async (req, res) => {
 };
 
 
-/**
- * POST /api/fms/production/:job_no/mark-delivered
- * Body: { remarks? }
- *
- * Final action on the production dashboard. Moves job to status='delivered'
- * (it then disappears from production table and appears in Completion tab).
- *
- *   - Pickup: must currently be in ready_to_dispatch
- *   - Shipment: must currently be in out_for_delivery
- */
+//  POST /api/fms/production/:job_no/mark-delivered
+//  body: { receiver_name, receiver_phone, remarks? }
+//
+//  The client collects the job in person at Ready to Dispatch (approved MIS rules):
+//    - pickup job   → "Mark as Delivered"
+//    - shipment job → "Client collected" (we were to deliver; nobody gets a minus)
+//  Receiver name + 10-digit Indian mobile are required and saved in
+//  jobfms_client_collections. The handling CRM is notified.
+//  Out for Delivery is never closed here: only the delivery person confirms,
+//  or the coordinator overrides that delivery person's assignment.
+//  Allowed while the job is blocked for a passed delivery date (the block is
+//  closed as "delivered"); not allowed on hold (route guard + re-check here).
 export const markJobDelivered = async (req, res) => {
   const t = await db.sequelize.transaction();
   try{
     ensureProductionRole(req);
     const { job_no } = req.params;
-    const { remarks, client_pickup } = req.body || {};
-    const isDirectPickup = client_pickup === true;
+    const body = req.body || {};
+    const remarks = typeof body.remarks === "string" ? body.remarks.trim() : "";
+    const receiverName = typeof body.receiver_name === "string" ? body.receiver_name.trim().replace(/\s+/g, " ") : "";
+    const receiverPhone = normalizeIndianMobile(body.receiver_phone);
 
     if (!job_no) { 
       throw Object.assign(
         new Error("Job number required"), 
+        { statusCode: 400 }
+      );
+    }
+
+    if (receiverName.length < 2 || receiverName.length > 100) {
+      throw Object.assign(
+        new Error("Receiver name is required (2 to 100 characters)."),
+        { statusCode: 400 }
+      );
+    }
+
+    if (!receiverPhone) {
+      throw Object.assign(
+        new Error("Enter a valid 10-digit Indian mobile number for the receiver."),
         { statusCode: 400 }
       );
     }
@@ -1099,6 +1124,14 @@ export const markJobDelivered = async (req, res) => {
       );
     }
 
+    // Re-checked under the row lock (the route guard runs before this transaction)
+    if (job.is_on_hold) {
+      throw Object.assign(
+        new Error(`Job #${job_no} is on hold. The CRM must unhold it first.`),
+        { statusCode: 409 }
+      );
+    }
+
     if (job.status !== "in_production") {
       throw Object.assign(
         new Error(`Cannot mark delivered: job is "${job.status}", not in production.`),
@@ -1108,86 +1141,77 @@ export const markJobDelivered = async (req, res) => {
 
     const isPickup = isPickupDelivery(job.delivery_location);
     const isShipment = isShipmentDelivery(job.delivery_location);
-
-    if (isDirectPickup) {
-      if (!["ready_to_dispatch", "out_for_delivery"].includes(job.production_stage)) {
-        throw Object.assign(
-          new Error(
-            `Cannot mark delivered (client pickup): job must be in "Ready to Dispatch" or "Out for Delivery" (current: ${STAGE_LABELS[job.production_stage] || "none"}).`
-          ),
-          { statusCode: 400 }
-        );
-      }
-    }
-    else if (isPickup) {
-      if (job.production_stage !== "ready_to_dispatch") {
-        throw Object.assign(
-          new Error(
-            `Cannot mark delivered (pickup): job must be in "Ready to Dispatch" (current: ${STAGE_LABELS[job.production_stage] || "none"}).`
-          ),
-          { statusCode: 400 }
-        );
-      }
-    } else if (isShipment) {
-      if (job.production_stage !== "out_for_delivery") {
-        throw Object.assign(
-          new Error(
-            `Cannot mark delivered (shipment): job must be in "Out for Delivery" (current: ${STAGE_LABELS[job.production_stage] || "none"}).`
-          ),
-          { statusCode: 400 }
-        );
-      }
-    } else {
+    if (!isPickup && !isShipment) {
       throw Object.assign(
         new Error(`Invalid delivery_location: ${job.delivery_location}`),
         { statusCode: 400 }
       );
     }
 
-    let closedAssignments = [];
-    if (isDirectPickup && job.production_stage === "out_for_delivery") {
-      closedAssignments = await db.DeliveryAssignment.findAll({
-        where: { job_no, status: "pending" },
-        attributes: ["id", "worker_id", "worker_name"],
-        transaction: t,
-        lock: t.LOCK.UPDATE,
-      });
-
-      if (closedAssignments.length > 0) {
-        await db.DeliveryAssignment.update(
-          {
-            status: "overridden",
-            overridden_by_id: req.user?.id || null,
-            overridden_at: new Date(),
-            override_reason: "Client collected the order in person (direct delivery).",
-          },
-          { where: { job_no, status: "pending" }, transaction: t }
-        );
-      }
+    if (job.production_stage !== "ready_to_dispatch") {
+      throw Object.assign(
+        new Error(
+          job.production_stage === "out_for_delivery"
+            ? "Job is Out for Delivery: only the delivery person can confirm it (or override the delivery assignment)."
+            : `Cannot mark delivered: job must be in "Ready to Dispatch" (current: ${STAGE_LABELS[job.production_stage] || "none"}).`
+        ),
+        { statusCode: 400 }
+      );
     }
+
+    const deliveryType = isPickup ? "pickup" : "shipment";
+    const now = new Date();
+    const wasDeadlineBlocked = Boolean(job.is_deadline_blocked);
+
+    // Client collected while blocked for a passed date: close the block as "delivered"
+    // (the missed deadline is still counted by the MIS).
+    if (wasDeadlineBlocked) {
+      await closeOpenDeadlineBlock({
+        jobNo: job.job_no,
+        userId: req.user.id,
+        clearType: "delivered",
+        transaction: t,
+      });
+    }
+
+    const collection = await db.ClientCollection.create(
+      {
+        job_no: job.job_no,
+        delivery_type: deliveryType,
+        receiver_name: receiverName,
+        receiver_phone: receiverPhone,
+        collected_at: now,
+        recorded_by_id: req.user.id,
+        stage_at_collection: job.production_stage,
+        was_deadline_blocked: wasDeadlineBlocked,
+        remarks: remarks || null,
+      },
+      { transaction: t }
+    );
 
     // Edge case: if payment was already settled before delivery,
     // skip "delivered" and go straight to "completed".
     const isAlreadySettled = ["Paid", "Complimentary"].includes(job.payment_status);
     const finalStatus = isAlreadySettled ? "completed" : "delivered";
 
-
     await job.update(
       {
         status: finalStatus,
         current_stage: finalStatus,
         production_stage: null, // clear sub-stage on phase transition
-        delivered_at: new Date(),
-        ...(isAlreadySettled ? { completed_at: new Date() } : {}),
+        delivered_at: now,
+        is_deadline_blocked: false,
+        ...(isAlreadySettled ? { completed_at: now } : {}),
       },
       { transaction: t }
     );
 
+    const modeLabel = isPickup ? "Pickup" : "Client collected (shipment)";
     await advanceStage({
       job_no,
       new_stage: finalStatus,
       performed_by_id: req.user?.id || null,
-      remarks: `(${isDirectPickup ? "Client Pickup (direct, planned: " + (job.delivery_location || "").replace(/_/g, " ") + ")" : isPickup ? "Pickup" : "Shipment"} → ${isAlreadySettled ? "Completed" : "Delivered"})${remarks ? ": " + remarks.trim() : ""}`,
+      remarks: `(${modeLabel} → ${isAlreadySettled ? "Completed" : "Delivered"}) Collected by ${receiverName} (${receiverPhone})${remarks ? ": " + remarks : ""}`,
       transaction: t,
     });
 
@@ -1197,10 +1221,12 @@ export const markJobDelivered = async (req, res) => {
         action: isAlreadySettled ? "job_auto_completed_on_delivery" : "job_delivered",
         performed_by_id: req.user?.id || null,
         meta: {
-          mode: isDirectPickup ? "client_pickup_direct" : isPickup ? "pickup" : "shipment",
-          direct_delivery: isDirectPickup,
+          mode: isPickup ? "pickup" : "client_collected",
           delivery_location: job.delivery_location,
-          closed_delivery_assignments: closedAssignments.map((a) => a.worker_name),
+          client_collection_id: collection.id,
+          receiver_name: receiverName,
+          receiver_phone: receiverPhone,
+          deadline_block_cleared: wasDeadlineBlocked || undefined,
         },
       },
       { transaction: t }
@@ -1209,47 +1235,31 @@ export const markJobDelivered = async (req, res) => {
     await t.commit();
 
     // ── Notify accounts department (non-fatal) ─────────────────────────────
-    try {
-      sendPushToDepartment("Accounts", {
-        title: isAlreadySettled ? "Job Completed" : "Job Delivered",
-        body: `Job #${job_no} has been ${isAlreadySettled ? "auto-completed" : "delivered"} (${isDirectPickup ? "client pickup" : isPickup ? "pickup" : "shipment"}).`,
-        icon: "/favicon.png",
-        vibrate: [1000, 200, 1000, 200, 1000],
-        requireInteraction: true,
-        data: { url: "/job-fms/accounts", tag: `job-${job_no}` },
-      }).catch((err) => {
-        console.warn(`Failed to send push to Accounts dept for job ${job_no}:`, err);
-      });
-    } catch (pushErr) {
-      console.error(`[push] Accounts notification failed for job ${job_no}:`, pushErr.message);
-    }
+    sendPushToDepartment("Accounts", {
+      title: isAlreadySettled ? "Job Completed" : "Job Delivered",
+      body: `Job #${job_no} has been ${isAlreadySettled ? "auto-completed" : "delivered"} (${isPickup ? "pickup" : "client collected"}).`,
+      icon: "/favicon.png",
+      vibrate: [1000, 200, 1000, 200, 1000],
+      requireInteraction: true,
+      data: { url: "/job-fms/accounts", tag: `job-${job_no}` },
+    }).catch((err) => {
+      console.warn(`Failed to send push to Accounts dept for job ${job_no}:`, err?.message);
+    });
 
-    if (closedAssignments.length > 0) {
-      db.User.findAll({
-        where: { id: closedAssignments.map((a) => a.worker_id) },
-        attributes: ["id", "username", "department"],
+    // ── Notify the handling CRM (pickup follow-up is hers) ──────────────────
+    findHandlingCrm(job, { attributes: ["id", "isActive"] })
+      .then((crm) => {
+        if (!crm || crm.isActive === false) return;
+        return sendPushToUser(crm.id, {
+          title: `Job #${job_no} collected`,
+          body: `Job #${job_no} · ${job.client_name} was collected by ${receiverName} (${receiverPhone})${isPickup ? "" : " instead of being delivered"}.`,
+          icon: "/favicon.png",
+          vibrate: [1000, 200, 1000],
+          requireInteraction: true,
+          data: { url: "/job-fms/writer", tag: `job-${job_no}-collected` },
+        });
       })
-        .then((users) => {
-          users.forEach((u) => {
-            sendPushToUser(u.id, {
-              title: "Delivery Cancelled",
-              body: `Job #${job_no} · ${job.client_name} | Client collected it in person. No delivery needed.`,
-              icon: "/favicon.png",
-              vibrate: [500, 200, 500],
-              requireInteraction: true,
-              data: {
-                url: u.department === "Delivery" ? "/delivery-dashboard" : "/worker",
-                tag: `job-${job_no}-delivery`,
-              },
-            }).catch((err) =>
-              console.warn(`Push failed for cancelled delivery to ${u.username} (job ${job_no}):`, err.message)
-            );
-          });
-        })
-        .catch((err) =>
-          console.warn(`Could not notify workers of cancelled delivery (job ${job_no}):`, err.message)
-        );
-    }
+      .catch((err) => console.warn(`Failed to notify the CRM for job ${job_no}:`, err?.message));
 
     return res.json({
       message: isAlreadySettled

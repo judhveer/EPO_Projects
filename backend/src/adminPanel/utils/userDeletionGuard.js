@@ -17,6 +17,7 @@
 // DeadlineBlock.cleared_by_id is a real FK too and is checked.
 // ClientApproval.redesign_designer_id / redesign_marked_by_id and
 // RedesignAppeal.designer_id / decided_by_id are real FKs too and are checked.
+// ClientCollection.recorded_by_id is a real FK too and is checked.
 
 import { Op } from "sequelize";
 import db from "../../models/index.js";
@@ -27,7 +28,7 @@ import db from "../../models/index.js";
  */
 
 export async function getDeletionBlockers(userId, transaction){
-    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount, holdCount, deadlineBlockCount, redesignReasonCount, redesignAppealCount] =
+    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount, holdCount, deadlineBlockCount, redesignReasonCount, redesignAppealCount, clientCollectionCount] =
         await Promise.all([
             db.ActivityLog.count({ where: { performed_by_id: userId }, transaction }),
             db.JobProductionStageWorker.count({ where: { worker_id: userId }, transaction }),
@@ -61,6 +62,8 @@ export async function getDeletionBlockers(userId, transaction){
                 where: { [Op.or]: [{ designer_id: userId }, { decided_by_id: userId }] },
                 transaction,
             }),
+            // Real FK (ON DELETE RESTRICT): client collections this user recorded
+            db.ClientCollection.count({ where: { recorded_by_id: userId }, transaction }),
         ]);
 
     const blockers = [];
@@ -102,6 +105,10 @@ export async function getDeletionBlockers(userId, transaction){
 
     if (redesignAppealCount > 0) {
         blockers.push(`${redesignAppealCount} redesign appeal${redesignAppealCount === 1 ? "" : "s"}`);
+    }
+
+    if (clientCollectionCount > 0) {
+        blockers.push(`${clientCollectionCount} client collection${clientCollectionCount === 1 ? "" : "s"} recorded`);
     }
 
     if (blockers.length === 0) return null;

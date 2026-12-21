@@ -21,7 +21,10 @@ export const jobNoFromTransferRequest = async (req) => {
     return row?.job_no;
 };
 
-export function blockIfOnHold(resolveJobNo = jobNoFromParam) {
+// options.allowDeadlineBlocked: let the action through when the job is only
+// blocked for a passed delivery date (a hold still blocks). Used for the client
+// collecting the job at Ready to Dispatch — delivery is allowed while blocked.
+export function blockIfOnHold(resolveJobNo = jobNoFromParam, { allowDeadlineBlocked = false } = {}) {
     return async (req, res, next) => {
         try {
             const jobNo = await resolveJobNo(req);
@@ -32,6 +35,8 @@ export function blockIfOnHold(resolveJobNo = jobNoFromParam) {
             if (holdMessage) {
                 return res.status(409).json({ message: holdMessage, on_hold: true, status: false, data: null });
             }
+
+            if (allowDeadlineBlocked) return next();
 
             const deadlineMessage = await getDeadlineBlockMessage(jobNo);
             if (deadlineMessage) {
