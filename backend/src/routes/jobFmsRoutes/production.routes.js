@@ -50,7 +50,9 @@ router.get("/:job_no/stage-workers", getStageWorkersForJob);
 // guarded: a job Out for Delivery can never be put on hold.)
 router.post("/:job_no/advance-stage", blockIfOnHold(), advanceProductionStage);
 router.post("/:job_no/revert-stage", blockIfOnHold(), revertProductionStage);
-router.post("/:job_no/mark-delivered", blockIfOnHold(), markJobDelivered); // pickup only
+// Client collects at Ready to Dispatch (pickup, or "Client collected" for a shipment job).
+// Not allowed on hold; allowed while blocked for a passed date (delivery is allowed then).
+router.post("/:job_no/mark-delivered", blockIfOnHold(undefined, { allowDeadlineBlocked: true }), markJobDelivered);
 router.post(
   "/:job_no/delivery-assignments/:assignment_id/override",
   safeUpload(
