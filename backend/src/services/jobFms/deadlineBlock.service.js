@@ -339,15 +339,16 @@ export async function setNewDeliveryDateAfterDeadline({ jobNo, newDeliveryDate, 
 
 /**
  * Closes the open block of a job inside the caller's transaction (unhold with
- * a new date, or cancel). The caller sets is_deadline_blocked = false on the job.
+ * a new date, cancel, or the client collecting the job). The caller sets
+ * is_deadline_blocked = false on the job.
  *
- * @param {{ jobNo: number, userId: string, clearType: "unhold"|"cancelled",
+ * @param {{ jobNo: number, userId: string, clearType: "unhold"|"cancelled"|"delivered",
  *           newDeliveryDate?: Date|null, transaction: object }} input
  * @returns {Promise<number>} rows closed (0 or 1)
  */
 export async function closeOpenDeadlineBlock({ jobNo, userId, clearType, newDeliveryDate = null, transaction }) {
   if (!transaction) throw new Error("closeOpenDeadlineBlock: a transaction is required.");
-  if (!["unhold", "cancelled"].includes(clearType)) {
+  if (!["unhold", "cancelled", "delivered"].includes(clearType)) {
     throw new Error(`closeOpenDeadlineBlock: invalid clearType "${clearType}".`);
   }
   const [count] = await DeadlineBlock.update(
