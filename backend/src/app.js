@@ -53,6 +53,7 @@ import { startCheckoutReminderJob } from './jobs/attendance/scheduleCheckoutRemi
 import { startDesignerSweepJob } from "./jobs/jobFMS/scheduleDesignerSweepJob.js";
 import { startTimerSweepJob } from "./jobs/jobFMS/scheduleTimerSweepJob.js";
 import { startDeadlineBlockJob } from "./jobs/jobFMS/scheduleDeadlineBlockJob.js";
+import { startStageBudgetJob } from "./jobs/mis/scheduleStageBudgetJob.js";
 
 
 
@@ -333,6 +334,7 @@ export async function init() {
     startDesignerSweepJob();
     startTimerSweepJob();
     startDeadlineBlockJob();
+    startStageBudgetJob();
   }
   catch (err) {
     console.error("Failed to initialize application:", err);
