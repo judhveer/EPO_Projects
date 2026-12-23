@@ -27,6 +27,7 @@ export default function associateJobFmsModels(models) {
     DeadlineBlock,
     RedesignAppeal,
     ClientCollection,
+    MisJobStageBudget,
     // ProductionWorkerMaster removed — table dropped, workers are now Users
   } = models;
 
@@ -173,6 +174,12 @@ export default function associateJobFmsModels(models) {
     });
     ClientCollection.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
     ClientCollection.belongsTo(User, { as: "recordedBy", foreignKey: "recorded_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+  }
+
+  // 🔗 MIS stage budgets (written only by the MIS sweep; kept forever)
+  if (MisJobStageBudget) {
+    JobCard.hasMany(MisJobStageBudget, { as: "misStageBudgets", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    MisJobStageBudget.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
   }
 
   // 🔗 ProductionRecord

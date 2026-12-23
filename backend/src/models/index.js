@@ -50,6 +50,7 @@ import JobHoldModel from "./jobFmsModels/JobHold.model.js";
 import DeadlineBlockModel from "./jobFmsModels/DeadlineBlock.model.js";
 import RedesignAppealModel from "./jobFmsModels/RedesignAppeal.model.js";
 import ClientCollectionModel from "./jobFmsModels/ClientCollection.model.js";
+import MisJobStageBudgetModel from "./misModels/MisJobStageBudget.model.js";
 
 // jobFMS job card accounts models:
 import ItemMasterModel from "./jobFmsModels/AccountsJobItems/ItemMaster.model.js";
@@ -111,6 +112,7 @@ const JobHold = JobHoldModel(sequelize);
 const DeadlineBlock = DeadlineBlockModel(sequelize);
 const RedesignAppeal = RedesignAppealModel(sequelize);
 const ClientCollection = ClientCollectionModel(sequelize);
+const MisJobStageBudget = MisJobStageBudgetModel(sequelize);
 
 // Job FMS job card accounts Models:
 const ItemMaster = ItemMasterModel(sequelize);
@@ -151,6 +153,7 @@ associateJobFmsModels({
   DeadlineBlock,
   RedesignAppeal,
   ClientCollection,
+  MisJobStageBudget,
 });
 
 // Associations (ticketId attribute)
@@ -300,6 +303,7 @@ export default {
   DeadlineBlock,
   RedesignAppeal,
   ClientCollection,
+  MisJobStageBudget,
 
   // Job FMS job card accounts Models:
   ItemMaster,
