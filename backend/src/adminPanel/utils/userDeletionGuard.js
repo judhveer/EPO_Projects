@@ -18,6 +18,7 @@
 // ClientApproval.redesign_designer_id / redesign_marked_by_id and
 // RedesignAppeal.designer_id / decided_by_id are real FKs too and are checked.
 // ClientCollection.recorded_by_id is a real FK too and is checked.
+// MisScoreEvent.user_id / voided_by_id and MisScoreEventRevision.changed_by_id are real FKs too and are checked.
 
 import { Op } from "sequelize";
 import db from "../../models/index.js";
@@ -28,7 +29,7 @@ import db from "../../models/index.js";
  */
 
 export async function getDeletionBlockers(userId, transaction){
-    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount, holdCount, deadlineBlockCount, redesignReasonCount, redesignAppealCount, clientCollectionCount] =
+    const [activityCount, stageWorkCount, deliveryCount, billsCount, designAssignCount, jobCardLinkCount, deliveryDateChangeCount, holdCount, deadlineBlockCount, redesignReasonCount, redesignAppealCount, clientCollectionCount, misScoreEventCount] =
         await Promise.all([
             db.ActivityLog.count({ where: { performed_by_id: userId }, transaction }),
             db.JobProductionStageWorker.count({ where: { worker_id: userId }, transaction }),
@@ -64,6 +65,11 @@ export async function getDeletionBlockers(userId, transaction){
             }),
             // Real FK (ON DELETE RESTRICT): client collections this user recorded
             db.ClientCollection.count({ where: { recorded_by_id: userId }, transaction }),
+            // Real FKs (ON DELETE RESTRICT): MIS score events of this user, or voided / revised by them
+            Promise.all([
+                db.MisScoreEvent.count({ where: { [Op.or]: [{ user_id: userId }, { voided_by_id: userId }] }, transaction }),
+                db.MisScoreEventRevision.count({ where: { changed_by_id: userId }, transaction }),
+            ]).then(([a, b]) => a + b),
         ]);
 
     const blockers = [];
@@ -109,6 +115,10 @@ export async function getDeletionBlockers(userId, transaction){
 
     if (clientCollectionCount > 0) {
         blockers.push(`${clientCollectionCount} client collection${clientCollectionCount === 1 ? "" : "s"} recorded`);
+    }
+
+    if (misScoreEventCount > 0) {
+        blockers.push(`${misScoreEventCount} MIS score record${misScoreEventCount === 1 ? "" : "s"}`);
     }
 
     if (blockers.length === 0) return null;
