@@ -28,6 +28,8 @@ export default function associateJobFmsModels(models) {
     RedesignAppeal,
     ClientCollection,
     MisJobStageBudget,
+    MisScoreEvent,
+    MisScoreEventRevision,
     // ProductionWorkerMaster removed — table dropped, workers are now Users
   } = models;
 
@@ -180,6 +182,19 @@ export default function associateJobFmsModels(models) {
   if (MisJobStageBudget) {
     JobCard.hasMany(MisJobStageBudget, { as: "misStageBudgets", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
     MisJobStageBudget.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+  }
+
+  // 🔗 MIS score ledger (written only by the MIS ledger service; kept forever)
+  if (MisScoreEvent) {
+    MisScoreEvent.belongsTo(User, { as: "user", foreignKey: "user_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    MisScoreEvent.belongsTo(User, { as: "voidedBy", foreignKey: "voided_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    MisScoreEvent.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    JobCard.hasMany(MisScoreEvent, { as: "misScoreEvents", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+  }
+  if (MisScoreEventRevision) {
+    MisScoreEvent.hasMany(MisScoreEventRevision, { as: "revisions", foreignKey: "score_event_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    MisScoreEventRevision.belongsTo(MisScoreEvent, { as: "scoreEvent", foreignKey: "score_event_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    MisScoreEventRevision.belongsTo(User, { as: "changedBy", foreignKey: "changed_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
   }
 
   // 🔗 ProductionRecord
