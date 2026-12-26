@@ -2,6 +2,7 @@
 // generator hands to the ledger, and comparison of stored vs new values.
 
 import { MIS_COVERED_DEPARTMENTS, MIS_COMPONENTS } from "../../models/misModels/MisScoreEvent.model.js";
+import { isEventLocked } from "./scorePeriods.js";
 
 // Fields a generator may change on an existing (unlocked) event.
 // user_id, department and component never change for a key.
@@ -84,3 +85,42 @@ export const specValues = (e) => ({
   appealable_until: e.appealable_until ?? null,
   appeal_ref_id: e.appeal_ref_id ?? null,
 });
+
+
+/**
+ * Cheap check before opening a transaction: would syncScopeEvents() change
+ * anything for this scope? false only when it surely would not. The ledger
+ * service still decides everything again inside its transaction.
+ * Rows tied to an appeal are never treated as locked here (the ledger checks
+ * the appeal itself).
+ *
+ * @param {object[]} existingRows ledger rows of the scope (any status)
+ * @param {object[]} events       what the generator produces now
+ * @param {Date} now
+ */
+export function scopeNeedsSync(existingRows, events, now) {
+  const val = (row, f) => (typeof row.get === "function" ? row.get(f) : row[f]);
+  const locked = (row) => !val(row, "appeal_ref_id") && isEventLocked({ event_at: val(row, "event_at"), appealable_until: val(row, "appealable_until") }, now);
+  const byKey = new Map(existingRows.map((r) => [val(r, "event_key"), r]));
+  const keys = new Set();
+
+  for (const e of events) {
+    keys.add(e.event_key);
+    const row = byKey.get(e.event_key);
+    if (!row) {
+      if (e.appeal_ref_id || !isEventLocked(e, now)) return true;
+      continue;
+    }
+    if (val(row, "status") === "voided" && val(row, "void_source") !== "recalc") continue;
+    if (locked(row)) continue;
+    if (val(row, "status") === "voided") return true;
+    if (val(row, "user_id") !== e.user_id || val(row, "component") !== e.component) return true;
+    const values = specValues(e);
+    if (VALUE_FIELDS.some((f) => !sameField(f, val(row, f), values[f]))) return true;
+  }
+  for (const row of existingRows) {
+    if (keys.has(val(row, "event_key")) || val(row, "status") !== "active") continue;
+    if (!locked(row)) return true;
+  }
+  return false;
+}
