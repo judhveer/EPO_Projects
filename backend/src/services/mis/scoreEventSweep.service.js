@@ -1,19 +1,27 @@
-// Runs every MIS event generator in turn (step 3.4). One run at a time per
-// process; two PM2 instances running together are safe because the ledger
-// locks rows and never writes the same event twice.
+// One MIS engine tick (every 5 minutes):
+//   1. stage budgets (step 3.2) — first, so every generator sees fresh due times
+//   2. attendance events (step 3.4a)
+//   3. design / approval budget events (step 3.4b)
+// One run at a time per process; two PM2 instances running together are safe
+// because the budget sweep and the ledger lock their rows and never write the
+// same row twice.
 
+import { runStageBudgetSweep } from "./stageBudget.service.js";
 import { runAttendanceEventSweep } from "./attendanceEvents.service.js";
+import { runJobBudgetEventSweep } from "./jobBudgetEvents.service.js";
 
 let running = false;
 
-/** @returns {Promise<{ skipped: true } | { attendance: object, ms: number }>} */
+/** @returns {Promise<{ skipped: true } | { budgets, attendance, jobBudgets, ms: number }>} */
 export async function runScoreEventSweep({ now = new Date() } = {}) {
   if (running) return { skipped: true };
   running = true;
   const t0 = Date.now();
   try {
+    const budgets = await runStageBudgetSweep({ now });
     const attendance = await runAttendanceEventSweep({ now });
-    return { attendance, ms: Date.now() - t0 };
+    const jobBudgets = await runJobBudgetEventSweep({ now });
+    return { budgets, attendance, jobBudgets, ms: Date.now() - t0 };
   } finally {
     running = false;
   }
