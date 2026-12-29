@@ -4,6 +4,7 @@
 //   3. design / approval budget events (step 3.4b)
 //   4. delivery person and forced date update events (step 3.4b)
 //   5. production worker events (step 3.4c-1)
+//   6. idle events: worker idle and idle hours (step 3.4c-2)
 // One run at a time per process; two PM2 instances running together are safe
 // because the budget sweep and the ledger lock their rows and never write the
 // same row twice.
@@ -13,10 +14,11 @@ import { runAttendanceEventSweep } from "./attendanceEvents.service.js";
 import { runJobBudgetEventSweep } from "./jobBudgetEvents.service.js";
 import { runDeliveryDateEventSweep } from "./deliveryDateEvents.service.js";
 import { runProductionWorkerEventSweep } from "./productionWorkerEvents.service.js";
+import { runIdleEventSweep } from "./idleEvents.service.js";
 
 let running = false;
 
-/** @returns {Promise<{ skipped: true } | { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, ms: number }>} */
+/** @returns {Promise<{ skipped: true } | { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, ms: number }>} */
 export async function runScoreEventSweep({ now = new Date() } = {}) {
   if (running) return { skipped: true };
   running = true;
@@ -27,7 +29,8 @@ export async function runScoreEventSweep({ now = new Date() } = {}) {
     const jobBudgets = await runJobBudgetEventSweep({ now });
     const deliveryDates = await runDeliveryDateEventSweep({ now });
     const productionWorkers = await runProductionWorkerEventSweep({ now });
-    return { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, ms: Date.now() - t0 };
+    const idle = await runIdleEventSweep({ now });
+    return { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, ms: Date.now() - t0 };
   } finally {
     running = false;
   }
