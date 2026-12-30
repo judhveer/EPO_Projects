@@ -65,7 +65,7 @@ async function jobsToCheck(since, misStart) {
 }
 
 /** Production Coordinators with their check-in intervals (from MIS_START_DATE). */
-async function loadCoordinators(misStart, now) {
+export async function loadCoordinators(misStart, now) {
   const users = await User.findAll({ where: { department: "Production Coordinator" }, attributes: ["id", "department", "isActive"], raw: true });
   if (!users.length) return [];
   const rows = await Attendance.findAll({
