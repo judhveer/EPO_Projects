@@ -22,7 +22,7 @@ export function startScoreEventJob() {
         if (b.inserted || b.failed) {
           console.log(`[misScoreEventJob] budgets jobs=${b.jobs} inserted=${b.inserted} updated=${b.updated} failed=${b.failed}`);
         }
-        for (const [name, s] of [["attendance", r.attendance], ["design/approval", r.jobBudgets], ["delivery/date update", r.deliveryDates], ["production workers", r.productionWorkers], ["idle", r.idle], ["coordinators", r.coordinators]]) {
+        for (const [name, s] of [["attendance", r.attendance], ["design/approval", r.jobBudgets], ["delivery/date update", r.deliveryDates], ["production workers", r.productionWorkers], ["idle", r.idle], ["coordinators", r.coordinators], ["deadlines", r.deadlines]]) {
           if (s.synced || s.failed) {
             console.log(
               `[misScoreEventJob] ${name} synced=${s.synced} inserted=${s.inserted} updated=${s.updated} restored=${s.restored} voided=${s.voided} failed=${s.failed} (${r.ms} ms)`,
