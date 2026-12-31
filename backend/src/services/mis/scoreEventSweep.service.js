@@ -5,6 +5,8 @@
 //   4. delivery person and forced date update events (step 3.4b)
 //   5. production worker events (step 3.4c-1)
 //   6. idle events: worker idle and idle hours (step 3.4c-2)
+//   7. Production Coordinator events: handoffs and out for delivery (step 3.4c-3)
+//   8. missed deadline shares (step 3.4d)
 // One run at a time per process; two PM2 instances running together are safe
 // because the budget sweep and the ledger lock their rows and never write the
 // same row twice.
@@ -15,10 +17,12 @@ import { runJobBudgetEventSweep } from "./jobBudgetEvents.service.js";
 import { runDeliveryDateEventSweep } from "./deliveryDateEvents.service.js";
 import { runProductionWorkerEventSweep } from "./productionWorkerEvents.service.js";
 import { runIdleEventSweep } from "./idleEvents.service.js";
+import { runCoordinatorEventSweep } from "./coordinatorEvents.service.js";
+import { runDeadlineEventSweep } from "./deadlineEvents.service.js";
 
 let running = false;
 
-/** @returns {Promise<{ skipped: true } | { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, ms: number }>} */
+/** @returns {Promise<{ skipped: true } | { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, coordinators, deadlines, ms: number }>} */
 export async function runScoreEventSweep({ now = new Date() } = {}) {
   if (running) return { skipped: true };
   running = true;
@@ -30,7 +34,9 @@ export async function runScoreEventSweep({ now = new Date() } = {}) {
     const deliveryDates = await runDeliveryDateEventSweep({ now });
     const productionWorkers = await runProductionWorkerEventSweep({ now });
     const idle = await runIdleEventSweep({ now });
-    return { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, ms: Date.now() - t0 };
+    const coordinators = await runCoordinatorEventSweep({ now });
+    const deadlines = await runDeadlineEventSweep({ now });
+    return { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, coordinators, deadlines, ms: Date.now() - t0 };
   } finally {
     running = false;
   }
