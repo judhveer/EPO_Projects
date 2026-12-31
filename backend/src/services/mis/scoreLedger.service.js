@@ -7,7 +7,8 @@
 //    - inserts new events (unique event_key → never twice, even from 2 PM2 instances)
 //    - updates an event whose values changed, while it is not locked
 //    - voids ("recalc") an event the generator no longer produces, while not locked
-//    - never touches a locked event (week ended, no appeal open) — option (c)
+//    - never touches a locked event (week ended, no appeal open) — option (c);
+//      an appeal decided after that still reaches its event once (step 3.4e-1)
 //    - never recreates an event voided by a decision (appeal accepted / Sir)
 //    - keeps every change in mis_score_event_revisions
 //  Rows are never deleted.
@@ -28,16 +29,41 @@ const RETRYABLE_ERRNO = new Set([1213, 1205]);
 const isRetryable = (err) => RETRYABLE_ERRNO.has(err?.parent?.errno ?? err?.original?.errno);
 const MAX_ATTEMPTS = 3;
 
-async function pendingAppealRefs(refIds, transaction) {
+/**
+ * Appeals about these refs (a redesign round id): pending, or when decided.
+ * @returns {Promise<Map<string, { pending: boolean, decidedAt: number|null }>>}
+ */
+async function appealStates(refIds, transaction) {
   const ids = [...new Set(refIds.filter(Boolean))];
-  if (ids.length === 0) return new Set();
+  if (ids.length === 0) return new Map();
   const rows = await RedesignAppeal.findAll({
-    where: { client_approval_id: { [Op.in]: ids }, status: "pending" },
-    attributes: ["client_approval_id"],
+    where: { client_approval_id: { [Op.in]: ids } },
+    attributes: ["client_approval_id", "status", "decided_at"],
     raw: true,
     transaction,
   });
-  return new Set(rows.map((r) => r.client_approval_id));
+  const out = new Map();
+  for (const r of rows) {
+    out.set(r.client_approval_id, {
+      pending: r.status === "pending",
+      decidedAt: r.decided_at ? new Date(r.decided_at).getTime() : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * An appeal keeps its event open while it is pending, and once more after it
+ * is decided: until the event is written after the decision (a decision taken
+ * after the appeal window, or after the week ended, must still reach the
+ * event). A new event (not stored yet) is kept open only by a pending appeal.
+ */
+function appealOpen(row, states) {
+  const s = row.appeal_ref_id ? states.get(row.appeal_ref_id) : null;
+  if (!s) return false;
+  if (s.pending) return true;
+  const writtenAt = typeof row.get === "function" ? row.get("updatedAt") : null;
+  return s.decidedAt !== null && writtenAt != null && s.decidedAt > new Date(writtenAt).getTime();
 }
 
 // ── main ────────────────────────────────────────────────────────────────────
@@ -81,11 +107,11 @@ async function syncScopeEventsOnce({ scopeKey, events, now, transaction }) {
       lock: t.LOCK.UPDATE,
     });
     const byKey = new Map(existing.map((r) => [r.event_key, r]));
-    const pending = await pendingAppealRefs(
+    const appeals = await appealStates(
       [...existing.map((r) => r.appeal_ref_id), ...events.map((e) => e.appeal_ref_id)],
       t,
     );
-    const locked = (row) => isEventLocked(row, now, { appealPending: !!row.appeal_ref_id && pending.has(row.appeal_ref_id) });
+    const locked = (row) => isEventLocked(row, now, { appealPending: appealOpen(row, appeals) });
 
     for (const e of events) {
       const row = byKey.get(e.event_key);
@@ -190,8 +216,8 @@ export async function voidScoreEventByDecision({ eventKey, source, byUserId, rea
       if (own) await t.commit();
       return row; // already removed by a decision
     }
-    const pending = await pendingAppealRefs([row.appeal_ref_id], t);
-    if (isEventLocked(row, now, { appealPending: !!row.appeal_ref_id && pending.has(row.appeal_ref_id) })) {
+    const appeals = await appealStates([row.appeal_ref_id], t);
+    if (isEventLocked(row, now, { appealPending: appealOpen(row, appeals) })) {
       throw fail(409, "This score is locked: its week has ended.");
     }
     const before = snapshot(row);
