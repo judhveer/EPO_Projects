@@ -8,6 +8,7 @@
 //   7. Production Coordinator events: handoffs and out for delivery (step 3.4c-3)
 //   8. missed deadline shares (step 3.4d)
 //   9. accuracy: CRM job card edits and designer redesigns (step 3.4e-1)
+//  10. money: bills and payments (step 3.4e-2)
 // One run at a time per process; two PM2 instances running together are safe
 // because the budget sweep and the ledger lock their rows and never write the
 // same row twice.
@@ -21,10 +22,11 @@ import { runIdleEventSweep } from "./idleEvents.service.js";
 import { runCoordinatorEventSweep } from "./coordinatorEvents.service.js";
 import { runDeadlineEventSweep } from "./deadlineEvents.service.js";
 import { runAccuracyEventSweep } from "./accuracyEvents.service.js";
+import { runMoneyEventSweep } from "./moneyEvents.service.js";
 
 let running = false;
 
-/** @returns {Promise<{ skipped: true } | { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, coordinators, deadlines, accuracy, ms: number }>} */
+/** @returns {Promise<{ skipped: true } | { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, coordinators, deadlines, accuracy, money, ms: number }>} */
 export async function runScoreEventSweep({ now = new Date() } = {}) {
   if (running) return { skipped: true };
   running = true;
@@ -39,7 +41,8 @@ export async function runScoreEventSweep({ now = new Date() } = {}) {
     const coordinators = await runCoordinatorEventSweep({ now });
     const deadlines = await runDeadlineEventSweep({ now });
     const accuracy = await runAccuracyEventSweep({ now });
-    return { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, coordinators, deadlines, accuracy, ms: Date.now() - t0 };
+    const money = await runMoneyEventSweep({ now });
+    return { budgets, attendance, jobBudgets, deliveryDates, productionWorkers, idle, coordinators, deadlines, accuracy, money, ms: Date.now() - t0 };
   } finally {
     running = false;
   }
