@@ -158,6 +158,19 @@ test("R2: appeal accepted → failure 0 (item stays); rejected or pending → 1"
   assert.deepEqual(red(r, [], [{ client_approval_id: "round-1", status: "pending" }]).map((e) => e.failure), [1]);
 });
 
+test("a round saved twice (double click) counts once: the copy with an appeal, else the marked one, else the decided one", () => {
+  const dup = (id, over) => round({ id, instance: 1, status: "changes_requested", redesign_designer_id: DES, redesign_marked_at: ist("2026-12-15T12:00"), ...over });
+  // exact copies → one event
+  assert.equal(red([dup("a", {}), dup("b", {})]).length, 1);
+  // the CRM marked only one copy as a designer mistake → that one counts
+  assert.deepEqual(red([dup("a", {}), dup("b", { redesign_reason: "designer_mistake" })]).map((e) => [e.failure, e.appeal_ref_id]), [[1, "b"]]);
+  // the appeal was filed on the other copy → the appealed copy counts, so a pending appeal keeps the event open
+  const evs = red([dup("a", { redesign_reason: "designer_mistake" }), dup("b", { redesign_reason: "designer_mistake" })], undefined, [{ client_approval_id: "a", status: "accepted" }]);
+  assert.deepEqual(evs.map((e) => [e.failure, e.appeal_ref_id, e.details.appeal]), [[0, "a", "accepted"]]);
+  // a pending copy next to a decided one → the decided one counts
+  assert.deepEqual(red([dup("a", { status: "pending" }), dup("b", { status: "approved", approved_at: ist("2026-12-16T11:00"), redesign_marked_at: null })]).map((e) => e.details.result), ["approved"]);
+});
+
 test("R3: a round still pending (also when the job was cancelled) gives nothing", () => {
   assert.deepEqual(red([round({ instance: 1, status: "pending" })]), []);
 });
