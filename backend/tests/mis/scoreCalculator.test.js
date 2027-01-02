@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ledgerComponents, volumeRate, weightedScore, personScore, departmentScore, eligibility, workOf, median, DEPARTMENT_WEIGHTS, round1,
+  ledgerComponents, volumeRate, weightedScore, personScore, departmentScore, eligibility, workOf, median, periodRange, DEPARTMENT_WEIGHTS, round1,
 } from "../../src/services/mis/scoreCalculator.js";
-import { periodRange } from "../../src/services/mis/scoreCalculator.service.js";
 
 const H = 3600 * 1000;
 const ev = (component, items, failure) => ({ component, items, failure });
