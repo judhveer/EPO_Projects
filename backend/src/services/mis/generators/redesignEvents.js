@@ -18,6 +18,9 @@
 //      (appeal_ref_id = the round id).
 //  R3  A round still pending when the job was cancelled gives nothing.
 //      Out-Bound design jobs count too.
+//  A round saved twice (double click before the 24 Oct 2026 fix: same job
+//  and instance) counts once: the copy with an appeal, else the one the CRM
+//  marked, else a decided one, else the latest updated.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -41,6 +44,34 @@ export function roundDesigner(round, assignments) {
 }
 
 /**
+ * One row per round (instance): duplicates of a round are merged, keeping the
+ * copy with an appeal, else the marked one, else a decided one, else the latest.
+ * @param {object[]} rounds
+ * @param {Set<string>} appealedIds client approval ids that have an appeal
+ */
+export function uniqueRounds(rounds, appealedIds = new Set()) {
+  const rank = (r) => [
+    appealedIds.has(r.id) ? 1 : 0,
+    r.redesign_reason ? 1 : 0,
+    r.status === "approved" || r.status === "changes_requested" ? 1 : 0,
+    ms(r.updated_at) ?? 0,
+  ];
+  const better = (a, b) => {
+    const x = rank(a);
+    const y = rank(b);
+    for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) return x[i] > y[i];
+    return String(a.id) > String(b.id); // stable choice for exact copies
+  };
+  const byInstance = new Map();
+  for (const r of rounds) {
+    const k = Number(r.instance ?? 1);
+    const cur = byInstance.get(k);
+    if (!cur || better(r, cur)) byInstance.set(k, r);
+  }
+  return [...byInstance.values()].sort((a, b) => Number(a.instance ?? 1) - Number(b.instance ?? 1));
+}
+
+/**
  * Redesign events of one job.
  *
  * @param {object} input
@@ -54,7 +85,7 @@ export function buildRedesignEvents({ jobNo, rounds, assignments, appeals, users
   const scopeKey = redesignScopeKey(jobNo);
   const appealByRound = new Map(appeals.map((a) => [a.client_approval_id, a]));
   const events = [];
-  for (const round of rounds) {
+  for (const round of uniqueRounds(rounds, new Set(appealByRound.keys()))) {
     if (round.status !== "approved" && round.status !== "changes_requested") continue;
     const designerId = roundDesigner(round, assignments);
     const user = designerId ? usersById.get(designerId) : null;
