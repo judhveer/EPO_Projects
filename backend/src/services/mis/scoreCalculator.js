@@ -26,6 +26,35 @@
 //      events; no Volume.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { istWeekStart, istWeekEnd, istMonthKey } from "./scorePeriods.js";
+import { istDayStartMs, IST_OFFSET_MS } from "./workingClock.js";
+import { istMonthRange } from "./generators/idleEvents.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const PERIOD_TYPES = Object.freeze(["day", "week", "month", "year"]);
+
+/** [from, to) of the IST period of `periodType` containing `date`. */
+export function periodRange(periodType, date) {
+  const t = new Date(date).getTime();
+  if (!Number.isFinite(t)) throw new TypeError("scoreCalculator: bad date.");
+  switch (periodType) {
+    case "day": {
+      const from = istDayStartMs(t);
+      return [from, from + DAY_MS];
+    }
+    case "week":
+      return [istWeekStart(t).getTime(), istWeekEnd(t).getTime()];
+    case "month":
+      return istMonthRange(istMonthKey(t));
+    case "year": {
+      const y = new Date(t + IST_OFFSET_MS).getUTCFullYear();
+      return [Date.UTC(y, 0, 1) - IST_OFFSET_MS, Date.UTC(y + 1, 0, 1) - IST_OFFSET_MS];
+    }
+    default:
+      throw new TypeError(`scoreCalculator: period must be one of ${PERIOD_TYPES.join(", ")}.`);
+  }
+}
+
 export const MIN_ITEMS = 3;
 export const RATED_COMPONENTS = Object.freeze(["time", "accuracy", "discipline", "money"]);
 export const ALL_COMPONENTS = Object.freeze(["time", "accuracy", "discipline", "volume", "money", "attendance"]);
