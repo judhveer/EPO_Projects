@@ -14,44 +14,22 @@
 import { Op } from "sequelize";
 import db from "../../models/index.js";
 import { getMisStartDate } from "./stageBudget.service.js";
-import { istWeekStart, istWeekEnd, istDayKey, istMonthKey } from "./scorePeriods.js";
-import { istDayStartMs, IST_OFFSET_MS } from "./workingClock.js";
-import { istMonthRange, LUNCH_MS } from "./generators/idleEvents.js";
+import { istDayKey } from "./scorePeriods.js";
+import { LUNCH_MS } from "./generators/idleEvents.js";
 import { workedSeconds } from "./generators/productionWorkerEvents.js";
 import { istTimeOnDay } from "./generators/attendanceEvents.js";
 import { MIS_COVERED_DEPARTMENTS } from "../../models/misModels/MisScoreEvent.model.js";
-import { personScore, departmentScore, workOf, eligibility, median, MEDIAN_VOLUME_DEPARTMENTS } from "./scoreCalculator.js";
+import { personScore, departmentScore, workOf, eligibility, median, periodRange, MEDIAN_VOLUME_DEPARTMENTS } from "./scoreCalculator.js";
+
+// kept here too, for callers that import them from the service
+export { periodRange, PERIOD_TYPES } from "./scoreCalculator.js";
 
 const { User, Attendance, AuditLog, JobCard, JobAssignment, DeliveryAssignment, JobProductionStageWorker, MisScoreEvent } = db;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-export const PERIOD_TYPES = Object.freeze(["day", "week", "month", "year"]);
 /** S7: on an auto check-out day presence counts only until the end of the production day. */
 export const AUTO_CHECKOUT_CAP_HOUR = 22;
 
 const ms = (v) => (v == null ? null : new Date(v).getTime());
-
-/** [from, to) of the IST period of `periodType` containing `date`. */
-export function periodRange(periodType, date) {
-  const t = new Date(date).getTime();
-  if (!Number.isFinite(t)) throw new TypeError("scoreCalculator: bad date.");
-  switch (periodType) {
-    case "day": {
-      const from = istDayStartMs(t);
-      return [from, from + DAY_MS];
-    }
-    case "week":
-      return [istWeekStart(t).getTime(), istWeekEnd(t).getTime()];
-    case "month":
-      return istMonthRange(istMonthKey(t));
-    case "year": {
-      const y = new Date(t + IST_OFFSET_MS).getUTCFullYear();
-      return [Date.UTC(y, 0, 1) - IST_OFFSET_MS, Date.UTC(y + 1, 0, 1) - IST_OFFSET_MS];
-    }
-    default:
-      throw new TypeError(`scoreCalculator: period must be one of ${PERIOD_TYPES.join(", ")}.`);
-  }
-}
 
 /** Present days, and present time minus 1 hour lunch per day (auto check-out capped at 10 PM), per user. */
 function presence(records, autoClosed, nowMs) {
