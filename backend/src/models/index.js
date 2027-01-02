@@ -53,6 +53,7 @@ import ClientCollectionModel from "./jobFmsModels/ClientCollection.model.js";
 import MisJobStageBudgetModel from "./misModels/MisJobStageBudget.model.js";
 import MisScoreEventModel from "./misModels/MisScoreEvent.model.js";
 import MisScoreEventRevisionModel from "./misModels/MisScoreEventRevision.model.js";
+import MisBonusEventModel from "./misModels/MisBonusEvent.model.js";
 
 // jobFMS job card accounts models:
 import ItemMasterModel from "./jobFmsModels/AccountsJobItems/ItemMaster.model.js";
@@ -117,6 +118,7 @@ const ClientCollection = ClientCollectionModel(sequelize);
 const MisJobStageBudget = MisJobStageBudgetModel(sequelize);
 const MisScoreEvent = MisScoreEventModel(sequelize);
 const MisScoreEventRevision = MisScoreEventRevisionModel(sequelize);
+const MisBonusEvent = MisBonusEventModel(sequelize);
 
 // Job FMS job card accounts Models:
 const ItemMaster = ItemMasterModel(sequelize);
@@ -160,6 +162,7 @@ associateJobFmsModels({
   MisJobStageBudget,
   MisScoreEvent,
   MisScoreEventRevision,
+  MisBonusEvent,
 });
 
 // Associations (ticketId attribute)
@@ -312,6 +315,7 @@ export default {
   MisJobStageBudget,
   MisScoreEvent,
   MisScoreEventRevision,
+  MisBonusEvent,
 
   // Job FMS job card accounts Models:
   ItemMaster,

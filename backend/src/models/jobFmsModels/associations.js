@@ -30,6 +30,7 @@ export default function associateJobFmsModels(models) {
     MisJobStageBudget,
     MisScoreEvent,
     MisScoreEventRevision,
+    MisBonusEvent,
     // ProductionWorkerMaster removed — table dropped, workers are now Users
   } = models;
 
@@ -195,6 +196,12 @@ export default function associateJobFmsModels(models) {
     MisScoreEvent.hasMany(MisScoreEventRevision, { as: "revisions", foreignKey: "score_event_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
     MisScoreEventRevision.belongsTo(MisScoreEvent, { as: "scoreEvent", foreignKey: "score_event_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
     MisScoreEventRevision.belongsTo(User, { as: "changedBy", foreignKey: "changed_by_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+  }
+  // 🔗 MIS bonus points (written only by the MIS bonus ledger service; kept forever)
+  if (MisBonusEvent) {
+    MisBonusEvent.belongsTo(User, { as: "user", foreignKey: "user_id", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    MisBonusEvent.belongsTo(JobCard, { as: "jobCard", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
+    JobCard.hasMany(MisBonusEvent, { as: "misBonusEvents", foreignKey: "job_no", onDelete: "RESTRICT", onUpdate: "CASCADE" });
   }
 
   // 🔗 ProductionRecord
